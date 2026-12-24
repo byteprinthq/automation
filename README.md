@@ -2,6 +2,8 @@
 
 When this happens, do that. Rules for your server, put together by choosing, without ever seeing a cron line.
 
+Made by [Zrzur](https://zrzur.com), part of [Byteprint](https://github.com/byteprinthq): extensions and a new look for Pterodactyl v2.
+
 ![The Automation page with five rules, each written as one sentence](art/page.webp)
 
 ## What you get
@@ -159,11 +161,14 @@ If you switched the extension off before, the panel does not tell it that it is 
 Tests: `tests/units.php` for times and checks, `tests/keys.mjs` for words, `tests/rules.php` for every route and whole runs on a real panel and node, with a
 server that only pretends to be the game.
 
-By Zrzur.
+## Made by Zrzur
+
+This is part of [Byteprint](https://github.com/byteprinthq), a volunteer project by [Zrzur](https://zrzur.com), the open-source group chat for friends and communities.
+Questions and wishes: the issues here, or the [Zrzur server](https://zrzur.cc/zrzur).
 
 ## Licence
 
-[PolyForm Perimeter 1.0.0](LICENSE). Copyright (c) 2026 Zrzur. In plain words (the licence itself is what counts):
+[PolyForm Perimeter 1.0.0](LICENSE). Copyright (c) 2026 [Zrzur](https://zrzur.com). In plain words (the licence itself is what counts):
 
 - You may use it for free, also on a panel you earn money with.
 - You may read the code, change it for yourself, and send changes back.
