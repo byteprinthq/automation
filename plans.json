@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "games": "all",
+  "closing": "rules",
+  "limits": {
+    "rules": { "type": "number", "min": 0, "max": 200, "default": 0, "unit": "", "none": 0 },
+    "actions": { "type": "choices", "of": ["command", "message", "start", "stop", "restart", "backup", "files", "web", "mail"], "default": ["command", "message", "start", "stop", "restart", "backup", "files", "web", "mail"] },
+    "console": { "type": "switch", "default": true }
+  }
+}

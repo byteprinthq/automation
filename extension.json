@@ -1,0 +1,39 @@
+{
+  "id": "automation",
+  "name": "Automation",
+  "version": "1.0.0",
+  "author": "Zrzur",
+  "license": "PolyForm-Perimeter-1.0.0",
+  "icon": "art/icon.png",
+  "description": "When this happens, do that: rules for a server, put together by choosing.",
+  "provider": "Automation\\AutomationProvider",
+  "autoload": {
+    "Automation\\": "php/"
+  },
+  "requires": {
+    "panel": "^2.0",
+    "php": "^8.3",
+    "sdk": "^2.0"
+  },
+  "ui": {
+    "entry": "dist/client.js",
+    "mode": "native",
+    "prefix": "autom",
+    "screens": [
+      {
+        "id": "main",
+        "area": "server",
+        "path": "automation",
+        "when": { "runtime": true },
+        "permission": [
+          "ext.automation.view"
+        ],
+        "nav": {
+          "label": "Automation",
+          "icon": "workflow",
+          "order": 42
+        }
+      }
+    ]
+  }
+}

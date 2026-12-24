@@ -1,0 +1,722 @@
+/* Your classes start with autom- so they never touch the panel's. The colours are the panel's, so every theme fits. */
+@import 'tailwindcss/theme.css' layer(theme) prefix(autom);
+@import 'tailwindcss/utilities.css' layer(utilities) prefix(autom);
+@import '@pterodactyl/sdk/theme.css';
+@source './**/*.{ts,tsx}';
+
+/* The quiet colour of the panel is too weak on its cards for small text. */
+.autom-page,
+.autom-form,
+.autom-try,
+.autom-rows,
+.autom-quiet {
+    --autom-quiet: color-mix(in oklab, var(--muted-foreground) 20%, var(--foreground));
+}
+
+/* The panel writes buttons, titles and labels in capitals. Here they are in normal letters. */
+.autom-page :is(h1, h2, h3, h4, header, button, a, label, legend, summary, [data-slot]),
+.autom-dialog :is(h1, h2, h3, h4, header, button, a, label, legend, summary, [data-slot]),
+.autom-turn {
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+/* The parts of the page */
+.autom-page,
+.autom-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+}
+.autom-page {
+    animation: autom-in 160ms ease-out;
+}
+.autom-in {
+    animation: autom-in 160ms ease-out;
+}
+.autom-editor,
+.autom-history {
+    max-width: 56rem;
+}
+.autom-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.autom-head h1 {
+    color: var(--foreground);
+    font-size: 1.375rem;
+    font-weight: 600;
+    line-height: 1.3;
+    outline: none;
+    overflow-wrap: anywhere;
+}
+.autom-head .autom-sentence {
+    font-size: 1.0625rem;
+}
+.autom-back {
+    display: inline-flex;
+    align-items: center;
+    align-self: start;
+    gap: 0.25rem;
+    min-height: 2.5rem;
+    color: var(--autom-quiet, var(--foreground));
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: color 140ms ease-out;
+}
+.autom-back:hover {
+    color: var(--foreground);
+}
+.autom-back svg {
+    width: 1rem;
+    height: 1rem;
+}
+[dir='rtl'] .autom-back svg {
+    transform: scaleX(-1);
+}
+.autom-acts,
+.autom-ends,
+.autom-first-more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+.autom-ends {
+    justify-content: flex-end;
+    margin-top: 1rem;
+}
+.autom-save {
+    margin-top: 0;
+}
+.autom-need {
+    text-align: end;
+}
+.autom-first {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+.autom-first h2 {
+    color: var(--foreground);
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+.autom-first h2 + .autom-quiet {
+    margin-top: -0.75rem;
+}
+
+/* Text */
+.autom-sentence {
+    color: var(--foreground);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+.autom-word {
+    color: color-mix(in oklab, var(--primary) 20%, var(--foreground));
+    font-weight: 600;
+}
+.autom-quiet,
+.autom-wrong,
+.autom-none,
+.autom-stopped,
+.autom-label {
+    font-size: 0.875rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.autom-quiet,
+.autom-none {
+    color: var(--autom-quiet, var(--foreground));
+}
+.autom-wrong {
+    color: color-mix(in oklab, var(--destructive) 25%, var(--foreground));
+}
+.autom-label {
+    color: var(--foreground);
+    font-weight: 500;
+}
+.autom-none {
+    padding-block: 0.75rem;
+}
+.autom-stopped {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    color: var(--foreground);
+}
+.autom-code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+}
+.autom-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.autom-link {
+    min-height: 2.5rem;
+    color: color-mix(in oklab, var(--primary) 20%, var(--foreground));
+    font-size: 0.875rem;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.autom-waiting {
+    display: flex;
+    justify-content: center;
+    padding-block: 3rem;
+}
+.autom-problem {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.75rem;
+}
+.autom-dot {
+    display: inline-block;
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--muted-foreground);
+}
+.autom-dot-good {
+    background: var(--success, #3fa66a);
+}
+.autom-dot-bad {
+    background: var(--destructive);
+}
+.autom-dot-warn {
+    background: var(--warning, #d59b36);
+}
+.autom-dot-busy {
+    background: var(--primary);
+    animation: autom-busy 1.2s ease-in-out infinite alternate;
+}
+.autom-dot-off {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--muted-foreground);
+}
+
+/* A button that is only its sign */
+.autom-plain {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.5rem;
+    color: var(--autom-quiet, var(--foreground));
+    cursor: pointer;
+    transition: color 140ms ease-out, transform 140ms ease-out;
+}
+.autom-plain svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+}
+.autom-plain:hover {
+    color: var(--foreground);
+}
+.autom-plain:active {
+    transform: scale(0.92);
+}
+.autom-plain:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+/* One or several of a few */
+.autom-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.autom-picks button {
+    min-height: 2.5rem;
+    max-width: 100%;
+    padding: 0.375rem 0.875rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--card);
+    color: var(--foreground);
+    font-size: 0.875rem;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    transition: border-color 140ms ease-out, transform 140ms ease-out, opacity 140ms ease-out;
+}
+.autom-picks button:hover:not(:disabled) {
+    border-color: var(--autom-quiet, var(--foreground));
+}
+.autom-picks button:active:not(:disabled) {
+    transform: scale(0.97);
+}
+.autom-picks button[data-on] {
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+}
+.autom-picks button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.autom-back:focus-visible,
+.autom-link:focus-visible,
+.autom-last:focus-visible,
+.autom-plain:focus-visible,
+.autom-picks button:focus-visible,
+.autom-how > summary:focus-visible,
+.autom-run summary:focus-visible,
+.autom-long:focus-visible {
+    border-radius: 0.375rem;
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+
+/* The heading of a dialog is as wide as the dialog, so that right to left begins at the right. */
+.autom-turn {
+    display: block;
+    width: 100%;
+    text-align: start;
+}
+
+.autom-full {
+    width: fit-content;
+    color: var(--foreground);
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+.autom-risk {
+    display: block;
+    color: var(--foreground);
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+/* Lists */
+.autom-rows {
+    display: flex;
+    flex-direction: column;
+}
+.autom-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    min-height: 3rem;
+    padding-block: 0.875rem;
+    border-bottom: 1px solid var(--border);
+}
+.autom-row:last-child {
+    border-bottom: 0;
+}
+.autom-rules .autom-row:first-child {
+    padding-top: 0.25rem;
+}
+.autom-rules .autom-row:last-child {
+    padding-bottom: 0.25rem;
+}
+.autom-rule {
+    align-items: start;
+}
+.autom-state {
+    min-width: 3rem;
+    padding-top: 0.125rem;
+}
+.autom-row-text {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+.autom-row-name {
+    color: var(--foreground);
+    font-size: 1rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.autom-rule[data-off] .autom-row-name,
+.autom-rule[data-off] .autom-sentence,
+.autom-ready li[data-off] h3,
+.autom-ready li[data-off] .autom-sentence {
+    color: var(--autom-quiet, var(--foreground));
+}
+.autom-rule[data-off] .autom-word,
+.autom-ready li[data-off] .autom-word {
+    color: inherit;
+}
+.autom-row-times {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1.25rem;
+    font-variant-numeric: tabular-nums;
+}
+.autom-last {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    min-height: 1.75rem;
+    text-align: start;
+    cursor: pointer;
+    transition: color 140ms ease-out;
+}
+.autom-last:hover {
+    color: var(--foreground);
+}
+.autom-row-acts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+}
+.autom-row-acts > button:first-child:not(.autom-plain) {
+    min-height: 2.5rem;
+}
+.autom-long {
+    max-height: 22rem;
+    overflow-y: auto;
+}
+@media (max-width: 640px) {
+    .autom-last {
+        min-height: 2.5rem;
+        align-items: center;
+    }
+    .autom-rule {
+        flex-wrap: wrap;
+    }
+    .autom-rule .autom-row-text {
+        flex-basis: calc(100% - 5rem);
+    }
+    .autom-rule .autom-row-acts {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
+/* Ready ones */
+.autom-ready {
+    display: grid;
+    gap: 0.75rem;
+}
+.autom-ready li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
+}
+.autom-ready h3 {
+    color: var(--foreground);
+    font-weight: 600;
+}
+.autom-ready .autom-acts,
+.autom-ready li > .autom-quiet {
+    margin-top: auto;
+    padding-top: 0.25rem;
+}
+.autom-acts button,
+.autom-ends button,
+.autom-step > div > button {
+    min-height: 2.5rem;
+}
+@media (min-width: 720px) {
+    .autom-first .autom-ready {
+        grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    }
+}
+
+/* The form */
+.autom-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    min-width: 0;
+}
+.autom-field > label {
+    color: var(--foreground);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+.autom-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    align-items: start;
+    gap: 1rem;
+    width: 100%;
+}
+.autom-fields > .autom-field-wide {
+    grid-column: span 2;
+}
+@media (max-width: 640px) {
+    .autom-fields > .autom-field-wide {
+        grid-column: auto;
+    }
+}
+.autom-times {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+}
+.autom-time {
+    display: inline-flex;
+    align-items: center;
+}
+.autom-time input {
+    width: 8.5rem;
+}
+.autom-next {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    transition: opacity 140ms ease-out;
+}
+.autom-next[aria-busy='true'] {
+    opacity: 0.6;
+}
+.autom-next ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    min-height: 1.25rem;
+    color: var(--autom-quiet, var(--foreground));
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+.autom-option {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+}
+.autom-zone {
+    max-width: 24rem;
+}
+.autom-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+.autom-step {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    animation: autom-in 160ms ease-out;
+}
+.autom-step[data-bad] {
+    border-color: var(--destructive);
+}
+.autom-step-head {
+    display: flex;
+    align-items: center;
+}
+.autom-step-head h3 {
+    flex: 1;
+    min-width: 0;
+    color: var(--foreground);
+    font-weight: 600;
+}
+.autom-step-number {
+    min-width: 1.5rem;
+    color: var(--autom-quiet, var(--foreground));
+    font-variant-numeric: tabular-nums;
+}
+.autom-step-head .autom-plain:last-child {
+    margin-inline-end: -0.625rem;
+}
+.autom-add {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.autom-how > summary {
+    width: fit-content;
+    min-height: 2.5rem;
+    padding-block: 0.5rem;
+    color: var(--autom-quiet, var(--foreground));
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+.autom-file {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    color: var(--foreground);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+.autom-file > span {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding-inline: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 140ms ease-out;
+}
+.autom-file > span:hover {
+    border-color: var(--muted-foreground);
+}
+.autom-file > input:focus-visible + span {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+.autom-schedules .autom-row {
+    align-items: start;
+}
+
+/* What was done, or would be */
+.autom-try {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+.autom-try-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.625rem;
+}
+.autom-steps-done {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding-top: 0.75rem;
+}
+.autom-steps-done > li {
+    display: flex;
+    align-items: baseline;
+    gap: 0.625rem;
+}
+.autom-steps-done > li > div {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.autom-took {
+    margin-inline-start: 0.625rem;
+    font-variant-numeric: tabular-nums;
+}
+.autom-names {
+    max-height: 12rem;
+    margin-top: 0.25rem;
+    font-size: 0.875rem;
+}
+.autom-names li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+    padding-block: 0.125rem;
+    overflow-wrap: anywhere;
+}
+.autom-run {
+    display: flex;
+    align-items: start;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--border);
+}
+.autom-run:last-child {
+    border-bottom: 0;
+}
+.autom-run > details {
+    flex: 1 1 16rem;
+    min-width: 0;
+}
+.autom-run summary {
+    display: flex;
+    align-items: start;
+    gap: 1rem;
+    cursor: pointer;
+    list-style: none;
+}
+.autom-run summary > span {
+    flex: 1;
+    min-width: 0;
+}
+.autom-run summary > svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-top: 0.25rem;
+    color: var(--autom-quiet, var(--foreground));
+    transition: transform 160ms ease-out;
+}
+.autom-run details[open] > summary > svg {
+    transform: rotate(180deg);
+}
+.autom-steps-done p::first-letter {
+    text-transform: uppercase;
+}
+.autom-run summary::-webkit-details-marker {
+    display: none;
+}
+.autom-run .autom-steps-done {
+    padding-inline-start: 1.125rem;
+}
+.autom-run-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.125rem 0.625rem;
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+}
+.autom-run-status {
+    font-weight: 600;
+}
+.autom-run-why {
+    display: block;
+    padding-inline-start: 1.125rem;
+}
+.autom-run > .autom-run-why {
+    width: 100%;
+    margin-top: -0.625rem;
+}
+
+@keyframes autom-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+@keyframes autom-busy {
+    to {
+        opacity: 0.35;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .autom-page,
+    .autom-in,
+    .autom-step,
+    .autom-dot-busy,
+    .autom-back,
+    .autom-plain,
+    .autom-last,
+    .autom-next,
+    .autom-run summary > svg,
+    .autom-picks button {
+        animation: none !important;
+        transition: none !important;
+    }
+}

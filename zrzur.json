@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "kinds": [
+    {
+      "id": "message",
+      "group": "servers",
+      "for": [
+        "person"
+      ],
+      "on": true,
+      "mail": true
+    },
+    {
+      "id": "stopped",
+      "group": "servers",
+      "for": [
+        "person"
+      ],
+      "on": true,
+      "mail": true
+    },
+    {
+      "id": "limit",
+      "group": "servers",
+      "for": [
+        "person"
+      ],
+      "on": true,
+      "mail": true
+    },
+    {
+      "id": "failed",
+      "group": "servers",
+      "for": [
+        "person"
+      ],
+      "on": true,
+      "mail": false
+    }
+  ]
+}
