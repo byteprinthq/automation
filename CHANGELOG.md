@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+- The browser's back button leads from a rule or its history back to the rules instead of leaving the page.
+- A rule you are writing is no longer lost without a question when you go somewhere else or close the tab.
+- The folders of Terraria, Palworld and Templates are left alone too.
+- Every page of the panel starts faster: the addresses of Automation are only read when somebody asks for them
+
 ## 1.0.0
 
 - Rules get at no folder of any installed extension, also of ones added later

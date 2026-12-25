@@ -10,14 +10,20 @@ import { List } from './List';
 import { ReadyOnes } from './ReadyOnes';
 import { Pending, Waiting } from './ui';
 import { ago, apart, here, useWords } from './words';
+import { useStep } from './step';
 
 type View = { page: 'list' } | { page: 'edit'; rule?: Rule; draft?: Draft } | { page: 'history'; rule: number };
+/** How a view is called in the address. */
+const nameOf = (view: View) => (view.page === 'list' ? '' : view.page === 'history' ? `history-${view.rule}` : view.rule ? `rule-${view.rule.id}` : 'new');
 
 export default function Page() {
     const { t, locale, dir, loaded, problem } = useWords();
     const api = useApi();
     const manages = useServerPermission('ext.automation.manage');
-    const [view, setView] = useState<View>({ page: 'list' });
+    const [view, setView] = useStep<View>({ page: 'list' }, nameOf, (name) => {
+        const [, rule] = /^history-(\d+)$/.exec(name) ?? [];
+        return rule ? { page: 'history', rule: Number(rule) } : name === 'new' ? { page: 'edit' } : undefined;
+    });
     const [open, setOpen] = useState<'ready' | 'file' | 'panel' | null>(null);
     const all = useQuery({
         queryKey: api.key('all'),

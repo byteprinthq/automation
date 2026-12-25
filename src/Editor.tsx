@@ -1,4 +1,4 @@
-import { Button, Card, Input, toast } from '@pterodactyl/sdk';
+import { Button, Card, Input, toast, useNavigationBlocker } from '@pterodactyl/sdk';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { stopOf, useApi, type All, type Draft, type Rule } from './api';
@@ -10,6 +10,7 @@ import { Trying } from './Trying';
 import { Box, Field, Wrong } from './ui';
 import { WhenForm } from './WhenForm';
 import { here, useWords } from './words';
+import { freely, letGo, sure } from './step';
 
 /** Times that are still being typed are left out of the sentence, not out of the form. */
 const calm = (draft: Draft): Draft => (draft.when.type === 'time' && 'times' in draft.when.at ? { ...draft, when: { ...draft.when, at: { ...draft.when.at, times: draft.when.at.times.filter(Boolean) } } } : draft);
@@ -37,6 +38,7 @@ export function Editor({ all, rule, draft, onClose }: { all: All; rule?: Rule; d
         onSuccess: () => {
             toast.success(t(rule ? 'saved' : 'made'));
             void queries.invalidateQueries({ queryKey: api.key('all') });
+            letGo();
             onClose();
         },
     });
@@ -45,7 +47,9 @@ export function Editor({ all, rule, draft, onClose }: { all: All; rule?: Rule; d
         setWish((before) => ({ ...before, ...part }));
     };
     const bad = stopOf(save.error).about?.step;
-    const leave = () => (JSON.stringify(wish) === first ? onClose() : setLeaving(true));
+    const changed = JSON.stringify(wish) !== first;
+    useNavigationBlocker(() => changed && !freely(), { confirm: sure(t('leave.about')) });
+    const leave = () => (changed ? setLeaving(true) : onClose());
     const named = wish.name.trim() !== '';
     return (
         <div className='autom-page autom-editor'>
@@ -88,7 +92,7 @@ export function Editor({ all, rule, draft, onClose }: { all: All; rule?: Rule; d
                     <Button isSecondary color='grey' onClick={() => setLeaving(false)}>
                         {t('leave.stay')}
                     </Button>
-                    <Button color='red' onClick={onClose}>
+                    <Button color='red' onClick={() => (letGo(), onClose())}>
                         {t('leave.go')}
                     </Button>
                 </div>

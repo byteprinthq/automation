@@ -36,7 +36,10 @@ final class AutomationProvider extends ExtensionProvider
             Setting::make('often', 'often', 20, ['integer', 'between:1,200'])->field('number')->label($say('often'))->help($say('often_help')),
             Setting::make('days', 'days', 30, ['integer', 'between:1,365'])->field('number')->label($say('days'))->help($say('days_help')),
         ]));
-        $this->registerApiRoutes();
+        // Only for our own addresses: routes nobody asks for make every page of the panel slower.
+        if (OwnRoutes::needed($this->id())) {
+            $this->registerApiRoutes();
+        }
         $this->listenToServerOperations(self::operation(...));
         $this->registerSchedule(function (Schedule $schedule): void {
             // The times come first and never wait for a node.

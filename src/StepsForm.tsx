@@ -76,7 +76,7 @@ export function StepsForm({ all, self, when, steps, bad, onChange }: { all: All;
 
 function Bad({ error }: { error: unknown }) {
     const at = useRef<HTMLDivElement>(null);
-    useEffect(() => at.current?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), [error]);
+    useEffect(() => void at.current?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), [error]);
     return (
         <div ref={at}>
             <Wrong error={error} />
