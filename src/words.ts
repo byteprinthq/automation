@@ -1,52 +1,12 @@
-import { http, useExtensionTranslation } from '@pterodactyl/sdk';
-import { useQuery } from '@tanstack/react-query';
 import { problem } from './api';
+import { useExtensionTranslation } from './spoken';
 
-type Texts = { [key: string]: string | Texts };
-
-const load = async (language: string): Promise<Texts> => {
-    const name = 'ext-automation::ui';
-    const { data } = await http.get<Record<string, Record<string, Texts>>>('/locales/locale.json', { params: { locale: language, namespace: name } });
-    const texts = data[language]?.[name];
-    if (!texts && language === 'en') throw new Error('no words');
-    return texts ?? {};
-};
-
-const find = (texts: Texts | undefined, key: string) => {
-    const found = key.split('.').reduce<string | Texts | undefined>((at, part) => (typeof at === 'object' ? at[part] : undefined), texts);
-    return typeof found === 'string' ? found : undefined;
-};
-
-/**
- * The words of resources/lang/<language>/ui.php. Text for people never stands in the code.
- *
- * With any language but English the panel asks for two languages in one request ("de+en"), and its own route refuses that. Then they are asked for
- * one at a time. That route knows two letters only: "zh-Hans" is asked for as "zh".
- */
+/** The words of resources/lang/<language>/ui.php, from the build. Text for people never stands in the code. Nothing is written until they are here. */
 export function useWords() {
-    const { t: own, locale, ready } = useExtensionTranslation('ui');
-    // The panel gives back the name of a word while it loads as well as after it failed, so "ready" says nothing about the words.
-    const missing = own('title') === 'title';
-    const language = locale.toLowerCase().slice(0, 2);
-    const { data } = useQuery({
-        queryKey: ['automation', 'words', language],
-        // Asked twice for the language of the reader, then English has to do.
-        queryFn: () => Promise.all([language === 'en' ? {} : load(language).catch(() => load(language)).catch(() => ({})), load('en')]),
-        // Not before the panel has tried.
-        enabled: missing && ready,
-        // Without words there is nothing to show, not even that they are missing: it asks again until they come.
-        retry: true,
-        retryDelay: (times) => Math.min(1000 * 2 ** times, 10_000),
-        staleTime: Infinity,
-        gcTime: Infinity,
-    });
-    // Until the words are there nothing is written, instead of their names.
-    const t: typeof own = missing
-        ? (key, values) => (data ? (find(data[0], key) ?? find(data[1], key) ?? key).replace(/\{\{([\w.-]+)\}\}/g, (all, name: string) => String((values as Record<string, unknown> | undefined)?.[name] ?? all)) : '')
-        : own;
+    const { t, locale, ready } = useExtensionTranslation('ui');
     // The panel itself stays left to right in every language; an extension for languages may turn it, and then this changes nothing.
     const dir = /^(ar|fa|he|ur)/.test(locale) ? ('rtl' as const) : undefined;
-    return { t, locale, dir, loaded: !missing || !!data, problem: (error: unknown) => problem(t, error) };
+    return { t, locale, dir, loaded: ready, problem: (error: unknown) => problem(t, error) };
 }
 
 const steps: [Intl.RelativeTimeFormatUnit, number][] = [

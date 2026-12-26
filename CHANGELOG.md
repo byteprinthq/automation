@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2
+
+- No rule gets at the folder .factorio of the extension Factorio
+- Nor at the folder .files-uploads, where Files keeps uploads that are not finished
+- The words of its pages come with them instead of from the panel, so a page no longer waits for the panel a second time
+- In a long list the rows keep their height and the list scrolls, instead of the rows being pressed together
+
 ## 1.0.1
 
 - The browser's back button leads from a rule or its history back to the rules instead of leaving the page.

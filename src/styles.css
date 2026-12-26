@@ -306,6 +306,7 @@
     flex-direction: column;
 }
 .autom-row {
+    flex: none;
     display: flex;
     align-items: center;
     gap: 0.5rem 1rem;

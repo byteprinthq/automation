@@ -31,3 +31,9 @@ const missing = [...new Set(wanted)].filter((one) => !words.has(one) && !none.in
 missing.forEach((one) => console.error(`${one} is missing`));
 console.log(missing.length ? `${missing.length} to fix` : `${new Set(wanted).size} words with a name put together are there`);
 process.exitCode = missing.length ? 1 : 0;
+// A list with a height of its own is a flex column: without this its rows are pressed together instead of the list scrolling.
+const row = readFileSync('src/styles.css', 'utf8').match(/^\.autom-row \{([^}]*)\}/m)?.[1] ?? '';
+if (!/\bflex: none;/.test(row)) {
+    console.log('A row of a long list is pressed together: .autom-row needs flex: none');
+    process.exitCode = 1;
+}

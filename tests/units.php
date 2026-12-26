@@ -138,7 +138,7 @@ foreach (['[23:54:35 INFO]: System chat: Alex_1 joined the game', '[23:55:25 INF
 }
 
 // Folders of other extensions
-foreach (['.trash', '/.trash/a', './.trash', 'a/../.trash', 'a/b/../../.trash/c', '.trash\\a', '//.trash', '.worlds', '.backups-plus/x', '.versions'] as $folder) {
+foreach (['.trash', '.files-uploads/half.part', '/.trash/a', './.trash', 'a/../.trash', 'a/b/../../.trash/c', '.trash\\a', '//.trash', '.worlds', '.backups-plus/x', '.versions'] as $folder) {
     $is("closed: $folder", true, Shape::closed($folder));
     $is("not saved: $folder", true, in_array($refused(fn () => Shape::step(['type' => 'files', 'folder' => $folder, 'pattern' => 'a*', 'days' => 1, 'keep' => 0])), ['closed', 'folder'], true));
 }
