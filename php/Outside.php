@@ -11,14 +11,31 @@ use RuntimeException;
 /** Questions to the outside. An address a person can choose never leads back into the owner's own network. */
 final class Outside
 {
-    /** A request to this address only: checked, bound to the address that was checked, without being sent on. */
-    public static function to(string $url, int $seconds = 15): PendingRequest
+    /** Plain ASCII only: curl rewrites other names before it looks for the pin, and then asks DNS itself. */
+    private const string HOST = '/^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D';
+
+    /** The address written in the one way it is checked, bound and asked. */
+    public static function url(string $url): string
     {
         $parts = parse_url($url);
-        $host = strtolower(trim($parts['host'] ?? '', '[]'));
-        if (($parts['scheme'] ?? '') !== 'https' || $host === '' || isset($parts['user']) || isset($parts['pass'])) {
+        $host = strtolower($parts['host'] ?? '');
+        $six = str_starts_with($host, '[') && filter_var(trim($host, '[]'), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false;
+        $host = $six ? $host : rtrim($host, '.');
+        if (($parts['scheme'] ?? '') !== 'https' || (! $six && preg_match(self::HOST, $host) !== 1) || isset($parts['user']) || isset($parts['pass'])) {
             throw new RuntimeException('Only complete https addresses can be used.');
         }
+
+        return 'https://'.$host.(isset($parts['port']) ? ':'.$parts['port'] : '').($parts['path'] ?? '').(isset($parts['query']) ? '?'.$parts['query'] : '');
+    }
+
+    /**
+     * A request to this address only: checked, bound to the address that was checked, without being sent on. Ask `url($url)`, and never
+     * with the option `stream`: PHP's own reader would be used, which does not know the binding and looks the name up again.
+     */
+    public static function to(string $url, int $seconds = 15, ?string &$address = null): PendingRequest
+    {
+        $parts = parse_url(self::url($url));
+        $host = trim($parts['host'], '[]');
         $port = $parts['port'] ?? 443;
         $address = self::address($host);
 

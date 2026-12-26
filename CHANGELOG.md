@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+- Security: the step that calls a web address now always connects to the address it checked, and refuses when another one answered. Please update
+- Only web addresses with a plain name or an IP address are taken; a name with other letters has to be written in its "xn--" form
+- Of an answer only the number is read, so a huge or endless answer takes no memory and no disk space
+
 ## 1.0.3
 
 - A node that does not answer no longer holds up the schedules of the panel: rules and looks happen in the queue, each node is asked once, and a silent one is left out for a moment, with "The node of this server did not answer" in the history of its rules
