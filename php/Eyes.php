@@ -37,7 +37,8 @@ final class Eyes
         return rescue(fn (): bool => Rule::query()->where('on', true)->whereIn('kind', self::KINDS)->exists(), false, false);
     }
 
-    public static function look(): void
+    /** A server not reached in this time keeps what was seen of it, and is first the next minute. */
+    public static function look(?float $until = null): void
     {
         $lock = Cache::lock('automation:eyes', 110);
         if (! $lock->get()) {
@@ -54,20 +55,25 @@ final class Eyes
             $seen = Node::all($servers->pluck('node')->unique('id')->values());
             $before = Watched::query()->whereIn('server_id', $servers->pluck('id'))->get()->keyBy('server_id');
             $listen = [];
-            foreach ($servers as $server) {
+            Begin::$states = $seen;
+            // The longest not looked at first.
+            foreach ($servers->sortBy(fn (Server $server): int => $before->get($server->id)?->seen_at?->getTimestamp() ?? 0) as $server) {
                 $now = $seen[$server->uuid] ?? null;
                 if ($now === null || $server->status !== null || $server->transfer !== null) {
                     // Silent, suspended or on the move: seen_at stays, and after a while the next look begins anew.
                     continue;
                 }
-                $watched = $before->get($server->id) ?? new Watched(['server_id' => $server->id]);
-                rescue(fn () => self::one($server, $rules->get($server->id), $watched, $now));
+                if ($until === null || microtime(true) <= $until) {
+                    $watched = $before->get($server->id) ?? new Watched(['server_id' => $server->id]);
+                    rescue(fn () => self::one($server, $rules->get($server->id), $watched, $now));
+                }
                 if ($now['state'] === 'running' && $rules->get($server->id)->contains('kind', 'console')) {
                     $listen[] = $server->id;
                 }
             }
             Listen::plan($listen);
         } finally {
+            Begin::$states = null;
             $lock->release();
         }
     }

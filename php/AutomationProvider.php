@@ -42,10 +42,15 @@ final class AutomationProvider extends ExtensionProvider
         }
         $this->listenToServerOperations(self::operation(...));
         $this->registerSchedule(function (Schedule $schedule): void {
-            // The times come first and never wait for a node.
-            $schedule->call(Clock::tick(...))->everyMinute()->when(Clock::waits(...))->name('automation:clock')->withoutOverlapping(5);
-            $schedule->call(Eyes::look(...))->everyMinute()->when(Eyes::waits(...))->name('automation:eyes')->withoutOverlapping(5);
-            $schedule->call(Clock::tidy(...))->dailyAt('04:50')->name('automation:tidy')->withoutOverlapping(60);
+            // Nodes and games are never asked here: the schedules of all servers wait in this minute. The planner asks our tables and hands on.
+            $schedule->call(static function (): void {
+                Ticking::dispatch();
+            })->everyMinute()->when(Clock::waits(...))->name('automation:clock')->withoutOverlapping(5);
+            $schedule->call(static function (): void {
+                Looking::dispatch();
+            })->everyMinute()->when(Eyes::waits(...))->name('automation:eyes')->withoutOverlapping(5);
+            // A minute of its own, so that the nightly work of all does not start at once.
+            $schedule->call(Clock::tidy(...))->dailyAt(sprintf('04:%02d', crc32($this->id()) % 60))->when(Clock::old(...))->name('automation:tidy')->withoutOverlapping(60);
         });
         // The panel takes settings and rights back by itself, but not tables. The files are gone by then, so nothing of them is used here.
         Event::listen(static function (ExtensionRemoved $event): void {

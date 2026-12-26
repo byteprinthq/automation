@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- A node that does not answer no longer holds up the schedules of the panel: rules and looks happen in the queue, each node is asked once, and a silent one is left out for a moment, with "The node of this server did not answer" in the history of its rules
+- The nightly tidying only runs when there is something to tidy, at a minute of its own
+
 ## 1.0.2
 
 - No rule gets at the folder .factorio of the extension Factorio

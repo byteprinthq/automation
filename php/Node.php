@@ -8,6 +8,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Pterodactyl\Facades\Daemon;
 use Pterodactyl\Models\Node as PanelNode;
@@ -19,6 +20,9 @@ final class Node
 {
     /** Nodes or servers asked at the same time. */
     private const int AT_ONCE = 10;
+
+    /** Seconds a node that did not answer is not asked about its servers again. */
+    private const int LEFT = 100;
 
     /** @return string offline, starting, running or stopping; always fresh */
     public static function state(Server $server): string
@@ -43,7 +47,12 @@ final class Node
     public static function all(Collection $nodes): array
     {
         $all = [];
-        foreach (self::ask($nodes->mapWithKeys(fn (PanelNode $node): array => [$node->id => [$node, '/api/servers']])->all()) as $servers) {
+        $asked = $nodes->reject(fn (PanelNode $node): bool => Cache::has("automation:silent:$node->id"));
+        $answers = self::ask($asked->mapWithKeys(fn (PanelNode $node): array => [$node->id => [$node, '/api/servers']])->all());
+        foreach ($asked as $node) {
+            isset($answers[$node->id]) || Cache::put("automation:silent:$node->id", true, self::LEFT);
+        }
+        foreach ($answers as $servers) {
             foreach ($servers as $one) {
                 // The rest of the answer, with the variables of the server, is left where it is.
                 if (is_array($one) && is_string($one['configuration']['uuid'] ?? null)) {
@@ -80,7 +89,7 @@ final class Node
                     // The certificate is checked the way the panel does it for its own questions (DaemonConnection).
                     /** @var PendingRequest $request */
                     $request = $pool->as((string) $id);
-                    $all[] = $request->withToken($node->getDecryptedKey())->acceptJson()->timeout(8)->connectTimeout(3)->withOptions(['verify' => App::isProduction()])->get($node->getConnectionAddress().$path);
+                    $all[] = $request->withToken($node->getDecryptedKey())->acceptJson()->timeout(5)->connectTimeout(3)->withOptions(['verify' => App::isProduction()])->get($node->getConnectionAddress().$path);
                 }
 
                 return $all;

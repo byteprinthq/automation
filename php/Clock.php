@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Automation;
 
 use Illuminate\Support\Facades\DB;
+use Pterodactyl\Models\Server;
 use Throwable;
 
 /** Every minute: the rules with a time. */
@@ -24,11 +25,48 @@ final class Clock
         }
     }
 
-    public static function tick(): void
+    /**
+     * The rules whose time has come. A rule that is not reached stays due and comes with the next minute; its time is what the table says,
+     * however late it is looked at. Those that need no node go first.
+     */
+    public static function tick(?float $until = null): void
     {
         Work::wake();
-        foreach (Rule::query()->where('on', true)->where('kind', 'time')->where('next_at', '<=', now())->orderBy('next_at')->limit(500)->get() as $rule) {
+        $late = static fn (): bool => $until !== null && microtime(true) > $until;
+        [$asking, $quick] = Rule::query()->where('on', true)->where('kind', 'time')->where('next_at', '<=', now())->orderBy('next_at')->limit(500)->get()
+            ->partition(fn (Rule $rule): bool => isset($rule->only['state']));
+        foreach ($quick as $rule) {
+            if ($late()) {
+                return;
+            }
             rescue(fn () => self::due($rule));
+        }
+        if ($asking->isEmpty() || $late()) {
+            return;
+        }
+        // Each node is asked once, side by side, however many rules wait for its servers.
+        $servers = Server::query()->with('node')->whereIn('id', $asking->pluck('server_id')->unique())->get()->keyBy('id');
+        Begin::$states = Node::all($servers->pluck('node')->filter()->unique('id')->values());
+        try {
+            // The servers of nodes that answered first.
+            foreach ($asking->sortByDesc(fn (Rule $rule): bool => isset(Begin::$states[(string) $servers->get($rule->server_id)?->uuid])) as $rule) {
+                if ($late()) {
+                    return;
+                }
+                rescue(fn () => self::due($rule));
+            }
+        } finally {
+            Begin::$states = null;
+        }
+    }
+
+    /** Whether the night has anything to tidy. */
+    public static function old(): bool
+    {
+        try {
+            return Run::query()->exists() || Watched::query()->exists();
+        } catch (Throwable) {
+            return false;
         }
     }
 
@@ -48,7 +86,12 @@ final class Clock
 
             return;
         }
-        Begin::rule($rule, $why, $mark);
+        Begin::$moment = $due->toImmutable();
+        try {
+            Begin::rule($rule, $why, $mark);
+        } finally {
+            Begin::$moment = null;
+        }
     }
 
     /** Every night: what is too old, and of each rule only so much. */

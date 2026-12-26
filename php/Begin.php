@@ -17,6 +17,16 @@ final class Begin
     public const int DEPTH = 3;
 
     /**
+     * What the nodes said, when a whole run asked them once: by the uuid of the server, a silent node's servers missing. Null: ask when needed.
+     *
+     * @var array<string, array{state: string}>|null
+     */
+    public static ?array $states = null;
+
+    /** The moment a rule was due, for its hours of the day: the queue may come to it later. */
+    public static ?CarbonImmutable $moment = null;
+
+    /**
      * @param array<string, mixed> $why "heard", the whole line of the console, is kept encrypted with a step that asks for it, and only until the run ends
      * @param string $mark names the moment; the same rule never begins twice for the same one
      */
@@ -135,7 +145,7 @@ final class Begin
     /** Which condition is not met. @param array<string, mixed> $only */
     public static function against(array $only, Server $server, ?Rule $rule): ?string
     {
-        if (isset($only['zone']) && ! self::hour($only, now()->toImmutable())) {
+        if (isset($only['zone']) && ! self::hour($only, self::$moment ?? now()->toImmutable())) {
             return 'hours';
         }
         if (isset($only['limit']) && $rule !== null && Run::query()->where('rule_id', $rule->id)->where('status', '!=', 'skipped')->where('started_at', '>', now()->subMinutes($only['limit']['minutes']))->count() >= $only['limit']['times']) {
@@ -143,7 +153,10 @@ final class Begin
         }
         if (isset($only['state'])) {
             try {
-                $on = Node::state($server) !== 'offline';
+                if (self::$states !== null && ! isset(self::$states[$server->uuid])) {
+                    return 'node';
+                }
+                $on = (self::$states[$server->uuid]['state'] ?? Node::state($server)) !== 'offline';
             } catch (\Throwable) {
                 return 'node';
             }

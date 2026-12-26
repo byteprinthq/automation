@@ -120,6 +120,8 @@ somebody who edits the rule, because many of them are as good as a password. A f
 - **What it costs.** Once a minute each node that has servers with such rules gets one question for all of its servers. For the console, each running server
   with such a rule is asked for its last 100 lines three times a minute. More than about 100 lines in 20 seconds means that some are not seen; the page
   says so when that happened.
+  All of this happens in the queue of the panel, so a node that does not answer never holds up the schedules of the panel; it is left out for a moment.
+  A rule that asks whether the server is on is then left out that once, and its history says why.
 - **A warning comes first.** A rule at 04:00 that warns the players for ten minutes restarts at 04:10, and the sentence of the rule says that time.
 - **Mails** go to whoever made the rule, at the address of their account, or to the owner of the server if you choose that. The panel itself does not confirm
   addresses. Mails about a rule that switched itself off or reached its limit go to the owner.
