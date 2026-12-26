@@ -11,18 +11,37 @@ export type At = Zone &
         | { kind: 'cron'; cron: string }
     );
 export type Measure = 'cpu' | 'memory' | 'disk';
+export type Cond =
+    | { type: 'state'; is: 'on' | 'off' }
+    | { type: 'hours'; from: string; to: string; zone: string }
+    | { type: 'days'; days: number[]; zone: string }
+    | { type: 'players'; is: 'none' | 'atleast'; count?: number }
+    | { type: Measure; is: 'over' | 'under'; percent: number }
+    | { type: 'uptime'; is: 'over' | 'under'; minutes: number }
+    | { type: 'backup'; hours: number };
+export interface Check {
+    c: Cond;
+    good: boolean | null;
+    now: number | string | null;
+}
 export type When =
     | { type: 'time'; at: At }
     | { type: 'on' | 'off' | 'crash' | 'hand' }
     | { type: Measure; over: number; minutes: number }
     | { type: 'console'; text: string; ignore_chat?: boolean }
     | { type: 'empty'; minutes: number }
-    | { type: 'backup'; result: 'done' | 'failed' };
+    | { type: 'backup'; result: 'done' | 'failed' }
+    | { type: 'players'; at_least: number }
+    | { type: 'offline'; minutes: number }
+    | { type: 'installed' };
 export interface Only {
     state?: 'on' | 'off';
     hours?: { from: string; to: string };
     days?: number[];
     zone?: string;
+    /** Instead of the three above: a list, and whether all of it must hold or one is enough. */
+    match?: 'all' | 'any';
+    check?: Cond[];
     limit?: { times: number; minutes: number; tell: boolean };
 }
 export type Step = { go_on: boolean } & (
@@ -36,6 +55,8 @@ export type Step = { go_on: boolean } & (
     | { type: 'mail'; to?: 'me' | 'owner'; text: string }
     | { type: 'wait'; seconds: number }
     | { type: 'rule'; rule: number }
+    | { type: 'await'; match: 'all' | 'any'; if: Cond[]; minutes: number }
+    | { type: 'branch'; match: 'all' | 'any'; if: Cond[]; then: Step[]; else: Step[] }
 );
 export type StepType = Step['type'];
 export interface Draft {
@@ -61,12 +82,18 @@ export interface Log {
     count?: number;
     bytes?: number;
     more?: number;
+    /** The place of the step this is about. */
+    at?: number;
+    took?: 'then' | 'else' | 'neither';
+    checks?: Check[];
+    /** Who was at work on the server, so that the step waited. */
+    waited?: string;
 }
 export interface Run {
     id: number;
     rule: number;
     status: 'running' | 'done' | 'failed' | 'cancelled' | 'skipped';
-    why: { type: string; at?: string; line?: string; value?: number; name?: string; result?: string };
+    why: { type: string; at?: string; line?: string; value?: number; name?: string; result?: string; checks?: Check[]; by?: string };
     note: string | null;
     by: string;
     log: Log[];
@@ -86,6 +113,8 @@ export interface Rule extends Draft {
     mine?: boolean;
     next: string | null;
     last?: Run | null;
+    /** Times that were left out on purpose and have not passed yet. */
+    left_out?: string[];
 }
 export interface Limits {
     rules: number;
@@ -110,7 +139,10 @@ export interface All {
 }
 export interface Tried {
     type: StepType;
-    would: 'do' | 'skip' | 'fail';
+    would: 'do' | 'skip' | 'fail' | 'wait';
+    took?: 'then' | 'else' | 'neither';
+    checks?: Check[];
+    match?: 'all' | 'any';
     note?: string;
     text?: string;
     ahead?: number;
@@ -125,7 +157,12 @@ export interface Tried {
 }
 export interface Trial {
     state: 'on' | 'off' | null;
-    only: { what: 'state' | 'hours' | 'days' | 'limit'; good: boolean }[];
+    match: 'all' | 'any';
+    only: Check[];
+    /** Why it would not run, whatever its conditions say. */
+    stops: string[];
+    runs: boolean;
+    busy: string | null;
     steps: Tried[];
 }
 export interface OldFiles {

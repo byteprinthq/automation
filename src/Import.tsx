@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { stopOf, useApi, type All, type Draft, type PanelSchedule, type Rule } from './api';
 import { Sentence } from './Sentence';
+import { every } from './tree';
 import { Box, Pending, Risk, Wrong } from './ui';
 import { apart, useWords } from './words';
 
@@ -93,7 +94,7 @@ export function FromPanel({ all, onClose }: { all: All; onClose: () => void }) {
                                 <Sentence rule={rule} />
                                 {left.length > 0 && <span className='autom-quiet'>{t('import.left', { what: apart(left.join(', ')) })}</span>}
                                 {skips.length > 0 && <span className='autom-quiet'>{t('import.skips', { what: apart(skips.join(', ')) })}</span>}
-                                {rule.steps.some((step) => step.type === 'backup' && step.room) && <Risk>{t('import.replaces')}</Risk>}
+                                {every(rule.steps).some((step) => step.type === 'backup' && step.room) && <Risk>{t('import.replaces')}</Risk>}
                                 {problem && <span className='autom-wrong'>{t(`stops.${problem}`, { name: '', right: '', count: '', minutes: all.limits.shortest, least: '', most: '' })}</span>}
                             </label>
                         </li>

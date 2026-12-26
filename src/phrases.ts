@@ -1,4 +1,4 @@
-import type { Only, Rule, Say, Step, When } from './api';
+import type { Cond, Only, Rule, Say, Step, When } from './api';
 import { apart, clock, list, percent, span, useWords, weekday } from './words';
 
 /** A rule in words, always from the same phrases: in the list, in the form and for the ready ones. */
@@ -40,11 +40,35 @@ export function phrases(t: Say, locale: string, names: Map<number, string>) {
                 return t('when.empty', { span: minutes(one.minutes) });
             case 'backup':
                 return t(`when.backup_${one.result}`);
+            case 'players':
+                return t('when.players', { count: one.at_least });
+            case 'offline':
+                return t('when.offline', { span: minutes(one.minutes) });
         }
         return t(`when.${one.type}`);
     };
 
-    const only = (one: Only): string[] => [
+    const cond = (one: Cond): string => {
+        switch (one.type) {
+            case 'state':
+                return t(`only.is_${one.is}`);
+            case 'hours':
+                return t('only.between', { from: clock(one.from, locale), to: clock(one.to, locale) }) + zone(one.zone);
+            case 'days':
+                return t('only.on_days', { days: list(one.days.map((day) => weekday(day, locale)), locale) });
+            case 'players':
+                return one.is === 'none' ? t('cond.players_none') : t('cond.players_atleast', { count: one.count ?? 1 });
+            case 'uptime':
+                return t(`cond.uptime_${one.is}`, { span: minutes(one.minutes) });
+            case 'backup':
+                return t('cond.backup_within', { span: length(one.hours * 3600) });
+            default:
+                return t(`cond.${one.type}_${one.is}`, { percent: percent(one.percent, locale) });
+        }
+    };
+    /** Several conditions as one phrase. */
+    const conds = (all: Cond[], match: 'all' | 'any') => all.map(cond).join(t(match === 'any' ? 'or' : 'and'));
+    const only = (one: Only): string[] => one.check ? [conds(one.check, one.match ?? 'all')] : [
         ...(one.state ? [t(`only.is_${one.state}`)] : []),
         ...(one.hours ? [t('only.between', { from: clock(one.hours.from, locale), to: clock(one.hours.to, locale) }) + zone(one.zone)] : []),
         ...(one.days ? [t('only.on_days', { days: list(one.days.map((day) => weekday(day, locale)), locale) })] : []),
@@ -80,11 +104,17 @@ export function phrases(t: Say, locale: string, names: Map<number, string>) {
                 return t('does.wait', { span: length(one.seconds) });
             case 'rule':
                 return t('does.rule', { name: apart(names.get(one.rule) ?? '?') });
+            case 'await':
+                return t('does.await', { what: conds(one.if, one.match), span: minutes(one.minutes) });
+            case 'branch': {
+                const side = (all: Step[]) => all.map((each) => step(each, undefined, by)).join(t('then'));
+                return t('does.branch', { what: conds(one.if, one.match), then: side(one.then) }) + (one.else.length ? t('does.otherwise', { then: side(one.else) }) : '');
+            }
             default:
                 return t(`does.${one.type}`);
         }
     };
-    return { when, only, limit, step };
+    return { when, only, limit, step, cond, conds };
 }
 
 /** For a person who may only look, the panel sends the name of the host instead of the address. */

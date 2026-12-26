@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { stopOf, useApi, type All, type Draft, type Rule } from './api';
 import { Back } from './History';
 import { OnlyForm } from './OnlyForm';
-import { Sentence } from './Sentence';
+import { Outline } from './Outline';
 import { StepsForm } from './StepsForm';
 import { Trying } from './Trying';
 import { Box, Field, Wrong } from './ui';
@@ -58,13 +58,13 @@ export function Editor({ all, rule, draft, onClose }: { all: All; rule?: Rule; d
                 <h1 ref={top} tabIndex={-1}>
                     {t(rule ? 'editor.edit' : 'editor.new')}
                 </h1>
-                <Sentence rule={ready} rules={all.rules} />
+                <Outline rule={ready} rules={all.rules} />
             </header>
             <Card title={t('when.word')} className='autom-part autom-part-when'>
                 <WhenForm all={all} when={wish.when} onChange={(when) => change({ when })} />
             </Card>
             <Card title={t('only.word')} className='autom-part autom-part-only'>
-                <OnlyForm only={wish.only} onChange={(only) => change({ only })} />
+                <OnlyForm all={all} only={wish.only} onChange={(only) => change({ only })} />
             </Card>
             <Card title={t('does.word')} className='autom-part autom-part-then'>
                 <StepsForm all={all} self={rule?.id} when={wish.when} steps={wish.steps} bad={typeof bad === 'number' ? { place: bad, error: save.error } : null} onChange={(steps) => change({ steps })} />

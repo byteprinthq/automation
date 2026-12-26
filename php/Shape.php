@@ -20,7 +20,12 @@ use Pterodactyl\Services\Extensions\ExtensionRepository;
  */
 final class Shape
 {
-    public const array KINDS = ['time', 'on', 'off', 'crash', 'cpu', 'memory', 'disk', 'console', 'empty', 'backup', 'hand'];
+    public const array KINDS = ['time', 'on', 'off', 'crash', 'cpu', 'memory', 'disk', 'console', 'empty', 'backup', 'hand', 'players', 'offline', 'installed'];
+
+    /** What 1.0.3 does not know. A rule with any of it is kept apart (Rule::pack). */
+    private const array NEW_KINDS = ['players', 'offline', 'installed'];
+
+    private const array NEW_STEPS = ['branch', 'await'];
 
     public const array MEASURES = ['cpu', 'memory', 'disk'];
 
@@ -48,6 +53,8 @@ final class Shape
     private const array RIGHTS = [
         'command' => ['control.console'], 'message' => ['control.console'], 'start' => ['control.start'], 'stop' => ['control.stop'], 'restart' => ['control.restart'],
         'backup' => ['backup.create'], 'files' => ['file.read', 'file.delete'], 'web' => [], 'mail' => [], 'wait' => [], 'rule' => [],
+        // "if" and "jump" are how a branch lies in a run.
+        'branch' => [], 'await' => [], 'if' => [], 'jump' => [],
     ];
 
     /** @param array<array-key, mixed> $in @return array<string, mixed> */
@@ -63,6 +70,8 @@ final class Shape
             $type === 'console' => ['text' => self::text($in['text'] ?? null, 3, 120, 'text'), 'ignore_chat' => ($in['ignore_chat'] ?? true) !== false],
             $type === 'empty' => ['minutes' => self::number($in['minutes'] ?? null, 5, 1440, 'minutes')],
             $type === 'backup' => ['result' => self::one($in['result'] ?? null, ['done', 'failed'], 'when')],
+            $type === 'players' => ['at_least' => self::number($in['at_least'] ?? null, 1, 500, 'count')],
+            $type === 'offline' => ['minutes' => self::number($in['minutes'] ?? null, 2, 1440, 'minutes')],
             default => [],
         };
     }
@@ -100,27 +109,37 @@ final class Shape
         return $at;
     }
 
-    /** @param array<array-key, mixed> $in @return array<string, mixed> */
+    /**
+     * Either the three conditions of 1.0.3, all of which must hold ({state, hours, days, zone}), or a list with "all" or "any" ({match, check}).
+     * A list that says no more than the old three is written down as them, so that such a rule stays one that 1.0.3 runs the same way.
+     *
+     * @param array<array-key, mixed> $in @return array<string, mixed>
+     */
     public static function only(array $in): array
     {
         $only = [];
-        if (($in['state'] ?? null) !== null) {
-            $only['state'] = self::one($in['state'], ['on', 'off'], 'only');
-        }
-        if (is_array($in['hours'] ?? null)) {
-            $only['hours'] = [];
-            foreach (['from', 'to'] as $end) {
-                $time = $in['hours'][$end] ?? null;
-                self::must(is_string($time) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $time) === 1, 'hours');
-                $only['hours'][$end] = $time;
+        if (is_array($in['check'] ?? null) && $in['check'] !== []) {
+            $match = self::one($in['match'] ?? 'all', ['all', 'any'], 'only');
+            $check = self::conditions($in['check']);
+            $plain = self::plain($check, $match);
+            if ($plain === null) {
+                $only = ['match' => $match, 'check' => $check];
+            } else {
+                $only = $plain;
             }
-            self::must($only['hours']['from'] !== $only['hours']['to'], 'hours');
-        }
-        if (is_array($in['days'] ?? null)) {
-            $only['days'] = self::days($in['days']);
-        }
-        if (isset($only['hours']) || isset($only['days'])) {
-            $only['zone'] = self::zone($in['zone'] ?? null);
+        } else {
+            if (($in['state'] ?? null) !== null) {
+                $only['state'] = self::one($in['state'], ['on', 'off'], 'only');
+            }
+            if (is_array($in['hours'] ?? null)) {
+                $only['hours'] = self::between($in['hours']);
+            }
+            if (is_array($in['days'] ?? null)) {
+                $only['days'] = self::days($in['days']);
+            }
+            if (isset($only['hours']) || isset($only['days'])) {
+                $only['zone'] = self::zone($in['zone'] ?? null);
+            }
         }
         if (is_array($in['limit'] ?? null)) {
             $only['limit'] = ['times' => self::number($in['limit']['times'] ?? null, 1, 50, 'limit'), 'minutes' => self::number($in['limit']['minutes'] ?? null, 1, 10080, 'limit'), 'tell' => ($in['limit']['tell'] ?? false) === true];
@@ -129,27 +148,167 @@ final class Shape
         return $only;
     }
 
+    /** @param array<array-key, mixed> $in @return array{from: string, to: string} */
+    private static function between(array $in): array
+    {
+        $hours = [];
+        foreach (['from', 'to'] as $end) {
+            $time = $in[$end] ?? null;
+            self::must(is_string($time) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $time) === 1, 'hours');
+            $hours[$end] = $time;
+        }
+        self::must($hours['from'] !== $hours['to'], 'hours');
+
+        return $hours;
+    }
+
     /** @param array<array-key, mixed> $in @return list<array<string, mixed>> */
+    public static function conditions(array $in): array
+    {
+        self::must($in !== [] && count($in) <= Cond::MOST && array_is_list($in), 'conditions');
+
+        return array_map(function (mixed $one): array {
+            $one = is_array($one) ? $one : [];
+            $type = self::one($one['type'] ?? null, ['state', 'hours', 'days', 'players', 'cpu', 'memory', 'disk', 'uptime', 'backup'], 'conditions');
+
+            return ['type' => $type] + match ($type) {
+                'state' => ['is' => self::one($one['is'] ?? null, ['on', 'off'], 'only')],
+                'hours' => self::between($one) + ['zone' => self::zone($one['zone'] ?? null)],
+                'days' => ['days' => self::days($one['days'] ?? null), 'zone' => self::zone($one['zone'] ?? null)],
+                'players' => ($is = self::one($one['is'] ?? null, ['none', 'atleast'], 'only')) === 'none' ? ['is' => $is] : ['is' => $is, 'count' => self::number($one['count'] ?? null, 1, 500, 'count')],
+                'uptime' => ['is' => self::one($one['is'] ?? null, ['over', 'under'], 'only'), 'minutes' => self::number($one['minutes'] ?? null, 1, 10080, 'minutes')],
+                'backup' => ['hours' => self::number($one['hours'] ?? null, 1, 720, 'backup_hours')],
+                default => ['is' => self::one($one['is'] ?? null, ['over', 'under'], 'only'), 'percent' => self::number($one['percent'] ?? null, 1, $type === 'cpu' ? 1000 : 100, 'over')],
+            };
+        }, $in);
+    }
+
+    /** The old form of a list of conditions, when it has one. @param list<array<string, mixed>> $check @return array<string, mixed>|null */
+    private static function plain(array $check, string $match): ?array
+    {
+        $types = array_column($check, 'type');
+        if ($match !== 'all' && count($check) > 1 || array_diff($types, ['state', 'hours', 'days']) !== [] || count($types) !== count(array_unique($types))) {
+            return null;
+        }
+        $only = [];
+        $zones = [];
+        foreach ($check as $one) {
+            if ($one['type'] === 'state') {
+                $only['state'] = $one['is'];
+            } else {
+                $only[$one['type']] = $one['type'] === 'hours' ? ['from' => $one['from'], 'to' => $one['to']] : $one['days'];
+                $zones[] = $one['zone'];
+            }
+        }
+        if (count(array_unique($zones)) > 1) {
+            return null;
+        }
+
+        return $only + ($zones === [] ? [] : ['zone' => $zones[0]]);
+    }
+
+    /** Whether a rule uses something that 1.0.3 does not know. @param array<string, mixed> $starts @param array<string, mixed> $only @param list<array<string, mixed>> $steps */
+    public static function newer(array $starts, array $only, array $steps): bool
+    {
+        return in_array($starts['type'] ?? null, self::NEW_KINDS, true) || isset($only['check']) || array_any($steps, fn (array $step): bool => in_array($step['type'], self::NEW_STEPS, true));
+    }
+
+    /** Every step, those inside a branch as well. @param list<array<string, mixed>> $steps @return list<array<string, mixed>> */
+    public static function every(array $steps): array
+    {
+        $all = [];
+        foreach ($steps as $step) {
+            $all[] = $step;
+            if ($step['type'] === 'branch') {
+                array_push($all, ...$step['then'], ...$step['else']);
+            }
+        }
+
+        return $all;
+    }
+
+    /** The same steps with something done to each, inside branches too. @param list<array<string, mixed>> $steps @return list<array<string, mixed>> */
+    public static function each(array $steps, callable $do): array
+    {
+        return array_map(function (array $step) use ($do): array {
+            if ($step['type'] === 'branch') {
+                $step['then'] = self::each($step['then'], $do);
+                $step['else'] = self::each($step['else'], $do);
+            }
+
+            return $do($step);
+        }, $steps);
+    }
+
+    /**
+     * A run holds one list: "if" says where "otherwise" begins and where the branch ends, "jump" steps over the other side.
+     *
+     * @param list<array<string, mixed>> $steps @return list<array<string, mixed>>
+     */
+    public static function flat(array $steps): array
+    {
+        $flat = [];
+        foreach ($steps as $step) {
+            if ($step['type'] !== 'branch') {
+                $flat[] = $step;
+
+                continue;
+            }
+            $other = count($flat) + 1 + count($step['then']) + ($step['else'] === [] ? 0 : 1);
+            $end = $other + count($step['else']);
+            array_push($flat, ['type' => 'if', 'go_on' => false, 'match' => $step['match'], 'if' => $step['if'], 'other' => $other, 'end' => $end], ...$step['then']);
+            if ($step['else'] !== []) {
+                array_push($flat, ['type' => 'jump', 'go_on' => false, 'to' => $end], ...$step['else']);
+            }
+        }
+
+        return $flat;
+    }
+
+    /**
+     * Up to STEPS in all, those in a branch counted; a branch does not hold another.
+     *
+     * @param array<array-key, mixed> $in @return list<array<string, mixed>>
+     */
     public static function steps(array $in): array
     {
         self::must($in !== [] && count($in) <= self::STEPS && array_is_list($in), 'steps');
         $steps = [];
         foreach ($in as $place => $step) {
             try {
-                $steps[] = self::step(is_array($step) ? $step : []);
+                $step = is_array($step) ? $step : [];
+                $steps[] = ($step['type'] ?? null) === 'branch' ? self::branch($step) : self::step($step);
             } catch (Refused $problem) {
-                throw new Refused($problem->getMessage(), $problem->status, $problem->about + ['step' => $place]);
+                throw new Refused($problem->getMessage(), $problem->status, ['step' => $place] + $problem->about);
             }
         }
+        self::must(count(self::every($steps)) <= self::STEPS, 'steps');
 
         return $steps;
+    }
+
+    /** @param array<array-key, mixed> $in @return array<string, mixed> */
+    private static function branch(array $in): array
+    {
+        $sides = [];
+        foreach (['then', 'else'] as $side) {
+            $all = $in[$side] ?? [];
+            self::must(is_array($all) && array_is_list($all) && count($all) <= self::STEPS && ($side === 'else' || $all !== []), 'branch_empty');
+            $sides[$side] = array_map(function (mixed $step): array {
+                self::must(($step['type'] ?? null) !== 'branch', 'branch_deep');
+
+                return self::step(is_array($step) ? $step : []);
+            }, $all);
+        }
+
+        return ['type' => 'branch', 'go_on' => false, 'match' => self::one($in['match'] ?? 'all', ['all', 'any'], 'only'), 'if' => self::conditions(is_array($in['if'] ?? null) ? $in['if'] : [])] + $sides;
     }
 
     /** @param array<array-key, mixed> $in @return array<string, mixed> */
     public static function step(array $in): array
     {
         $type = $in['type'] ?? null;
-        self::must(is_string($type) && isset(self::RIGHTS[$type]), 'step');
+        self::must(is_string($type) && isset(self::RIGHTS[$type]) && ! in_array($type, ['branch', 'if', 'jump'], true), 'step');
         self::must(Limits::allows($type), 'action');
         $say = fn (): array => ['text' => self::text($in['text'] ?? null, 1, 300, 'text'), 'with' => self::with($in['with'] ?? null)];
 
@@ -162,6 +321,7 @@ final class Shape
             'web' => self::web($in),
             'mail' => ['to' => self::one($in['to'] ?? 'me', ['me', 'owner'], 'to'), 'text' => self::text($in['text'] ?? null, 1, 1000, 'text', true)],
             'wait' => ['seconds' => self::number($in['seconds'] ?? null, 5, 7200, 'wait')],
+            'await' => ['match' => self::one($in['match'] ?? 'all', ['all', 'any'], 'only'), 'if' => self::conditions(is_array($in['if'] ?? null) ? $in['if'] : []), 'minutes' => self::number($in['minutes'] ?? null, 1, 240, 'minutes')],
             'rule' => ['rule' => self::number($in['rule'] ?? null, 1, PHP_INT_MAX, 'rule')],
             default => [],
         };
@@ -171,8 +331,8 @@ final class Shape
     public static function rights(array $steps): array
     {
         $rights = [];
-        foreach ($steps as $step) {
-            array_push($rights, ...self::RIGHTS[$step['type']]);
+        foreach (self::every($steps) as $step) {
+            array_push($rights, ...self::RIGHTS[$step['type']], ...Cond::rights($step['if'] ?? []));
             if ($step['type'] === 'backup' && $step['room']) {
                 $rights[] = 'backup.delete';
             }
@@ -197,7 +357,7 @@ final class Shape
     /** @param list<array<string, mixed>> $steps */
     public static function powers(array $steps): bool
     {
-        return array_any($steps, fn (array $step): bool => in_array($step['type'], ['start', 'stop', 'restart'], true));
+        return array_any(self::every($steps), fn (array $step): bool => in_array($step['type'], ['start', 'stop', 'restart'], true));
     }
 
     /** Rules that run rules never come back to where they began. @param list<array<string, mixed>> $steps */
@@ -205,7 +365,7 @@ final class Shape
     {
         $all = Rule::query()->where('server_id', $server->id)->get()->keyBy('id');
         $look = function (array $steps, array $above) use (&$look, $all, $id): void {
-            foreach ($steps as $step) {
+            foreach (self::every($steps) as $step) {
                 if ($step['type'] !== 'rule') {
                     continue;
                 }

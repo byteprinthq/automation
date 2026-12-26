@@ -30,12 +30,13 @@ final class Node
         return self::details($server)['state'];
     }
 
-    /** @return array{state: string, uptime: int} uptime in milliseconds */
+    /** @return array{state: string, uptime: int, cpu: float, memory: int, disk: int} uptime in milliseconds */
     public static function details(Server $server): array
     {
         $details = Daemon::server($server)->details();
+        $use = $details['utilization'] ?? [];
 
-        return ['state' => (string) ($details['state'] ?? 'offline'), 'uptime' => (int) ($details['utilization']['uptime'] ?? 0)];
+        return ['state' => (string) ($details['state'] ?? 'offline'), 'uptime' => (int) ($use['uptime'] ?? 0), 'cpu' => (float) ($use['cpu_absolute'] ?? 0), 'memory' => (int) ($use['memory_bytes'] ?? 0), 'disk' => (int) ($use['disk_bytes'] ?? 0)];
     }
 
     /**

@@ -39,6 +39,12 @@ final class Steps
 
     private const int PAUSE = 30;
 
+    /** What is done to the server, and so waits for others who are at work on it. */
+    private const array CHANGES = ['command', 'start', 'stop', 'restart', 'backup', 'files'];
+
+    /** How long a step waits for them. */
+    private const int PATIENT = 1800;
+
     /** One piece of work ends in time for the worker of the panel. */
     private const int PIECE = 15;
 
@@ -77,11 +83,18 @@ final class Steps
         if ($step === null) {
             return self::end($run, 'done', null);
         }
+        if ($step['type'] === 'jump') {
+            $run->step = $step['to'];
+            $run->data = [];
+
+            return 0;
+        }
         if ($server->status !== null || $server->transfer !== null) {
             return self::end($run, 'failed', $server->isSuspended() ? 'suspended' : 'busy');
         }
         // Rights can be taken away while a run is waiting.
-        if ($user === null || ! array_all(Shape::rights([$step]), fn (string $right): bool => $user->can($right, $server))) {
+        $rights = [...Shape::rights([$step]), ...(isset($run->why['as']) ? ['ext.automation.'.$run->why['as']] : [])];
+        if ($user === null || ! array_all($rights, fn (string $right): bool => $user->can($right, $server))) {
             return self::end($run, 'failed', 'rights');
         }
         // A rule that was there before may hold a step the server's plan leaves out now: it is passed over, and runs again once the plan has it.
@@ -98,6 +111,14 @@ final class Steps
         // What is written down on the way belongs to the person the rule acts for.
         Auth::setUser($user);
         self::open($run, $step);
+        // Somebody else at work on this server: nothing is done to it until they are through.
+        if (in_array($step['type'], self::CHANGES, true) && ! isset($run->data['sent']) && ! isset($run->data['backup']) && ($who = Others::atWork($server)) !== null) {
+            $run->data = ['busy' => $since = $run->data['busy'] ?? time()] + $run->data;
+            self::tell($run, ['waited' => $who]);
+
+            return time() - $since < self::PATIENT ? self::PAUSE : $this->failed($run, $step, 'busy_other', []);
+        }
+        self::free($run);
         try {
             $wait = $this->{$step['type']}($run, $step);
         } catch (Refused $problem) {
@@ -109,7 +130,16 @@ final class Steps
         }
 
         // A note without a failure says why nothing had to be done.
-        return $wait ?? self::close($run, isset($run->log[$run->step]['note']) ? 'skipped' : 'done');
+        return $wait ?? self::close($run, isset($run->log[self::entry($run)]['note']) ? 'skipped' : 'done');
+    }
+
+    /** Nobody is at work any more. A countdown whose end passed in the meantime begins anew, or the players would be thrown out without a word. */
+    private static function free(Run $run): void
+    {
+        if (isset($run->data['busy'])) {
+            $over = ($run->data['until'] ?? PHP_INT_MAX) <= time();
+            $run->data = array_diff_key($run->data, ['busy' => 0] + ($over ? ['until' => 0, 'warned' => 0] : []));
+        }
     }
 
     /** @param array<string, mixed> $step */
@@ -276,6 +306,75 @@ final class Steps
         return $until > time() ? $until - time() : null;
     }
 
+    /** "If … otherwise": goes to one side, or past both when the answer is not known. @param array<string, mixed> $step */
+    private function if(Run $run, array $step): ?int
+    {
+        if (($now = $this->look($run, $step['if'])) === false) {
+            return self::PAUSE;
+        }
+        $judged = Cond::judge($step['if'], $step['match'], $this->server, $this->user, $now, now()->toImmutable());
+        $took = $judged['good'] === null ? 'neither' : ($judged['good'] ? 'then' : 'else');
+        self::tell($run, ['took' => $took, 'checks' => $judged['checks'], 'status' => 'done', 'to' => time()]);
+        $run->step = match ($took) {
+            'then' => $run->step + 1,
+            // The first step of the other side stands after the jump that ends this one.
+            'else' => $step['other'],
+            default => $step['end'],
+        };
+        $run->data = [];
+
+        // Not "null": that would close the step that now stands there.
+        return 0;
+    }
+
+    /** "Wait until …, but no longer than": what is not known counts as not yet. @param array<string, mixed> $step */
+    private function await(Run $run, array $step): ?int
+    {
+        // The time runs from the first look on, also while the node is silent.
+        $until = $run->data['until'] ?? time() + $step['minutes'] * 60;
+        $run->data = ['until' => $until] + $run->data;
+        if (($now = $this->look($run, $step['if'])) === false && time() < $until) {
+            return max(1, min(self::PAUSE, $until - time()));
+        }
+        $judged = Cond::judge($step['if'], $step['match'], $this->server, $this->user, $now ?: null, now()->toImmutable());
+        self::tell($run, ['checks' => $judged['checks'], 'seconds' => $step['minutes'] * 60]);
+        if ($judged['good'] === true) {
+            return null;
+        }
+        if (time() >= $until) {
+            throw_unless($step['go_on'], new Refused('not_in_time'));
+            // "Go on anyway" is what was asked for, so it is no failure.
+            self::tell($run, ['note' => 'not_in_time']);
+
+            return null;
+        }
+
+        return max(1, min(self::PAUSE, $until - time()));
+    }
+
+    /**
+     * What the node says, when a condition needs it. False: it is silent and there is still time to ask again.
+     *
+     * @param list<array<string, mixed>> $conditions
+     * @return array{state: string, uptime: int, cpu: float, memory: int, disk: int}|false|null
+     */
+    private function look(Run $run, array $conditions): array|false|null
+    {
+        if (! Cond::needsNode($conditions)) {
+            return null;
+        }
+        try {
+            return Node::details($this->server);
+        } catch (DaemonConnectionException) {
+            $data = $run->data;
+            $data['silent'] = ($data['silent'] ?? 0) + 1;
+            $run->data = $data;
+
+            // Given up asking: then the answer is "not known".
+            return $data['silent'] >= self::TRIES ? null : false;
+        }
+    }
+
     /** The other rule goes its own way, with the rights of the person this run acts for. @param array<string, mixed> $step */
     private function rule(Run $run, array $step): ?int
     {
@@ -285,7 +384,7 @@ final class Steps
         if (! isset($run->data['run'])) {
             throw_if($run->depth >= Begin::DEPTH, new Refused('deep'));
             throw_unless(array_all(Shape::rights($rule->steps), fn (string $right): bool => $this->user->can($right, $this->server)), new Refused('rights'));
-            $begun = Begin::now($rule, $this->server, $this->user, ['type' => 'rule', 'name' => $this->name($run), 'run' => $run->id], "r:$run->id:$run->step", $run->depth + 1);
+            $begun = Begin::now($rule, $this->server, $this->user, ['type' => 'rule', 'name' => $this->name($run), 'run' => $run->id, 'chain' => [...($run->why['chain'] ?? []), $run->rule_id], 'as' => $run->why['as'] ?? 'manage'], "r:$run->id:$run->step", $run->depth + 1);
             throw_if($begun === null, new Refused('rule_busy'));
             $run->data = ['run' => $begun->id];
 
@@ -415,11 +514,26 @@ final class Steps
         return $step['go_on'] ? self::close($run, 'failed', $note) : self::end($run, 'failed', $note);
     }
 
+    /**
+     * Where the log speaks of the step that is now. A branch steps over some, so the log says for which step each entry is; runs begun with
+     * 1.0.3 say nothing, and there the place is the step.
+     */
+    private static function entry(Run $run): int
+    {
+        for ($place = count($run->log) - 1; $place >= 0; $place--) {
+            if (($run->log[$place]['at'] ?? $place) === $run->step) {
+                return $place;
+            }
+        }
+
+        return count($run->log);
+    }
+
     /** @param array<string, mixed> $step */
     private static function open(Run $run, array $step): void
     {
-        if (! isset($run->log[$run->step])) {
-            $run->log = [...$run->log, ['type' => $step['type'], 'status' => 'running', 'from' => time()] + array_intersect_key($step, array_flip(['text', 'ahead', 'seconds', 'folder', 'pattern']))];
+        if (self::entry($run) === count($run->log)) {
+            $run->log = [...$run->log, ['type' => $step['type'] === 'if' ? 'branch' : $step['type'], 'status' => 'running', 'from' => time(), 'at' => $run->step] + array_intersect_key($step, array_flip(['text', 'ahead', 'seconds', 'folder', 'pattern']))];
         }
     }
 
@@ -435,7 +549,8 @@ final class Steps
     private static function tell(Run $run, array $about): void
     {
         $log = $run->log;
-        $log[$run->step] = $about + ($log[$run->step] ?? []);
+        $place = self::entry($run);
+        $log[$place] = $about + ($log[$place] ?? []);
         $run->log = $log;
     }
 
@@ -451,7 +566,7 @@ final class Steps
     /** Ends the whole run. */
     public static function end(Run $run, string $status, ?string $note): int
     {
-        if ($status !== 'done' && ($run->log[$run->step]['status'] ?? null) === 'running') {
+        if ($status !== 'done' && ($run->log[self::entry($run)]['status'] ?? null) === 'running') {
             self::tell($run, ['status' => $status, 'to' => time()] + ($note === null ? [] : ['note' => $note]));
         }
         // A line of the console can hold an address or a key.

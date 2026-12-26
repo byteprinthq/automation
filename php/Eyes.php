@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Pterodactyl\Models\Server;
+use Pterodactyl\Models\User;
 
 /**
  * Every minute: looks at the servers that have a rule which waits for something, and says what changed since the last look.
@@ -15,7 +16,7 @@ use Pterodactyl\Models\Server;
  */
 final class Eyes
 {
-    public const array KINDS = ['on', 'off', 'crash', 'cpu', 'memory', 'disk', 'console', 'empty'];
+    public const array KINDS = ['on', 'off', 'crash', 'cpu', 'memory', 'disk', 'console', 'empty', 'players', 'offline'];
 
     /** Seconds between two looks from which on nobody knows what happened in between. Then it begins anew instead of guessing. */
     private const int BLIND = 200;
@@ -34,7 +35,7 @@ final class Eyes
     /** Whether any rule waits for something a node knows. One query, and no node is asked. */
     public static function waits(): bool
     {
-        return rescue(fn (): bool => Rule::query()->where('on', true)->whereIn('kind', self::KINDS)->exists(), false, false);
+        return rescue(fn (): bool => Rule::query()->live(self::KINDS)->exists(), false, false);
     }
 
     /** A server not reached in this time keeps what was seen of it, and is first the next minute. */
@@ -46,7 +47,7 @@ final class Eyes
         }
         self::$spent = 0;
         try {
-            $rules = Rule::query()->where('on', true)->whereIn('kind', self::KINDS)->get()->groupBy('server_id');
+            $rules = Rule::query()->live(self::KINDS)->get()->groupBy('server_id');
             if ($rules->isEmpty()) {
                 return;
             }
@@ -100,8 +101,12 @@ final class Eyes
             $crashed = $watched->out_at;
             $watched->out_at = null;
         }
-        if ($rules->contains('kind', 'empty')) {
-            $watched->players = $now['state'] === 'running' ? self::players($server) : null;
+        // Asked once, for a person who may know it; a rule of somebody who may not does not hear it.
+        $counting = $rules->filter(fn (Rule $rule): bool => in_array($rule->kind, ['empty', 'players'], true));
+        $may = $counting->filter(fn (Rule $rule): bool => Count::may($server, $rule->user()))
+            ->sortByDesc(fn (Rule $rule): bool => (bool) $rule->user()?->can('ext.players.view', $server))->keyBy('id');
+        if ($counting->isNotEmpty()) {
+            $watched->players = $now['state'] === 'running' && $may->isNotEmpty() ? self::players($server, $may->first()->user()) : null;
         }
         $watched->fill(['state' => $now['state'], 'uptime' => $now['uptime'], 'seen_at' => $time])->save();
 
@@ -111,13 +116,17 @@ final class Eyes
             } elseif (in_array($rule->kind, Shape::MEASURES, true)) {
                 self::measure($rule, self::percent($rule->kind, $server, $now), $time, $fresh);
             } elseif ($rule->kind === 'empty') {
-                self::nobody($rule, $now['state'], $watched->players, $time, $fresh);
+                self::nobody($rule, $now['state'], $may->has($rule->id) ? $watched->players : null, $time, $fresh);
+            } elseif ($rule->kind === 'players') {
+                self::many($rule, $now['state'], $may->has($rule->id) ? $watched->players : null, $fresh, $time);
+            } elseif ($rule->kind === 'offline') {
+                self::long($rule, $now['state'], $time, $fresh);
             }
         }
     }
 
     /** Servers that never answer cost time in every look, so they are asked only now and then. */
-    private static function players(Server $server): ?int
+    private static function players(Server $server, ?User $maker): ?int
     {
         $key = "automation:mute:$server->id";
         $times = (int) Cache::get($key, 0);
@@ -125,7 +134,7 @@ final class Eyes
             return null;
         }
         $from = microtime(true);
-        $count = Ping::count($server);
+        $count = Count::players($server, $maker);
         self::$spent += microtime(true) - $from;
         $count === null ? Cache::put($key, $times + 1, 3600) : Cache::forget($key);
 
@@ -224,6 +233,41 @@ final class Eyes
             $memory['told'] = true;
             self::remember($rule, $memory);
             Begin::rule($rule, ['type' => 'empty', 'value' => $rule->starts['minutes']], 'e:'.$time->getTimestamp());
+
+            return;
+        }
+        self::remember($rule, $memory);
+    }
+
+    /** "At least so many play": told when it begins, and again only after it was fewer. What is not known changes nothing. */
+    private static function many(Rule $rule, string $state, ?int $players, bool $fresh, CarbonImmutable $time): void
+    {
+        if ($state === 'running' && $players === null) {
+            return;
+        }
+        $enough = $state === 'running' && $players >= $rule->starts['at_least'];
+        $told = ! $fresh && ($rule->memory['told'] ?? false);
+        self::remember($rule, $enough ? ['told' => true] : []);
+        // The first look only learns how it is.
+        if ($enough && ! $told && ! $fresh) {
+            Begin::rule($rule, ['type' => 'players', 'value' => $players], 'p:'.$time->getTimestamp());
+        }
+    }
+
+    /** "Has been off for so long": once for each time it is off. */
+    private static function long(Rule $rule, string $state, CarbonImmutable $time, bool $fresh): void
+    {
+        $memory = $fresh ? [] : $rule->memory;
+        if ($state !== 'offline') {
+            self::remember($rule, []);
+
+            return;
+        }
+        $memory['since'] ??= $time->getTimestamp();
+        if (! ($memory['told'] ?? false) && $time->getTimestamp() - $memory['since'] >= $rule->starts['minutes'] * 60 - 5) {
+            $memory['told'] = true;
+            self::remember($rule, $memory);
+            Begin::rule($rule, ['type' => 'offline', 'value' => $rule->starts['minutes']], 'f:'.$time->getTimestamp());
 
             return;
         }

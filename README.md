@@ -8,17 +8,21 @@ Made by [Zrzur](https://zrzur.com), part of [Byteprint](https://github.com/bytep
 
 ## What you get
 
-A page "Automation" on every server. A rule is one sentence: **when** something happens, **only if** you like, **then** one step after the other.
+A page "Automation" on every server. A rule is read from top to bottom: **when** something happens, **only if** you like, **then** one step after the other.
 
 - **When**: at a time (days, hours, an interval, with the next five times shown in your time zone), the server started, stopped or crashed, CPU,
-  memory or disk usage is over a value for some minutes, a text appears in the console, nobody is online for some minutes, a backup finished or failed, or only by hand.
-- **Only if**: the server is on or off, between two hours, on some days, no more than so many times in so many minutes.
+  memory or disk usage is over a value for some minutes, a text appears in the console, nobody is online for some minutes, so many players are online,
+  the server has been off for a while, it was installed or reinstalled, a backup finished or failed, or only by hand.
+- **Only if**: up to eight conditions, of which all or at least one must hold: server on or off, players online, hours, days, CPU, memory or disk usage,
+  running time, a backup young enough. And no more than so many times in so many minutes.
+- **If … otherwise** and **Wait until**: two ways through one rule, and a step that waits until something holds, for as long as you allow.
 - **Then**: send a command, tell the players, start, stop or restart with a countdown in the game, make a backup, delete old files after a look at which,
   call a web address, email the owner of the server, wait, or run another rule. Up to 15 steps.
 - **Ready ones** to take with one press: restart every night with warnings, start again after a crash and tell you, at most three times an hour, backup and then restart,
   stop when nobody plays, clear old logs, a message every hour, an email when memory or disk is nearly full or a backup failed.
-- **Test it** shows step by step what would happen now, without doing it. **Run now** does it.
-- **A history** of each rule: when, why, each step, how long it took, and in plain words what went wrong.
+- **Test it** says whether the rule would run now and what each condition sees, then each step, without doing anything. **Run now** does it.
+- **Leave out the next run** of a timed rule, and take it back if you like.
+- **A history** of each rule: when, why, each step, how long it took, what the conditions saw, why a run was left out, and in plain words what went wrong.
 - **Rules as a file**, to save or to take to another server. They come in switched off.
 - **Take over the schedules of the panel** as rules. The schedules stay as they are; the panel's own page works as before.
 
@@ -30,7 +34,7 @@ A server with no rules offers ready ones. Use one as it is, or change it first.
 
 ![The ready rules, such as a nightly restart and a start after a crash](art/ready.webp)
 
-The editor shows the rule as one sentence, above the choices it is made of.
+The editor shows the rule as a list, above the choices it is made of.
 
 ![A ready rule opened in the editor](art/editor.webp)
 
@@ -39,6 +43,12 @@ The editor shows the rule as one sentence, above the choices it is made of.
 Choose when it happens, only if you like, then the steps.
 
 ![A new rule with the choices for "When"](art/new.webp)
+
+### Two ways through one rule
+
+"If … otherwise" holds steps on both sides, and "Wait until" holds the rule back until something is true. The list above the choices shows it as it will run.
+
+![A rule with conditions and two sides](art/branch.webp)
 
 ### Try it before it counts
 
@@ -129,7 +139,12 @@ somebody who edits the rule, because many of them are as good as a password. A f
   lines do not say goodbye. That takes two to three minutes. The node itself often starts a crashed server again before that. The start of
   the ready rule is then "Skipped", because the server is on already, and the mail goes out all the same.
 - **Two changes within one minute** can be missed when the server is back in the same state, except a restart, which shows in its running time.
-- **Nobody online** is known for Minecraft Java servers only, because the game itself answers how many play.
+- **Players** are counted by Minecraft Java servers themselves, and for other games by the extension [Players](https://github.com/byteprinthq/players).
+  A number that cannot be known is never taken for "nobody".
+- **Somebody else at work.** Before a rule sends a command, switches the server, backs it up or deletes files, it waits while a backup, a schedule of the
+  panel or one of our other extensions is busy with that server, for half an hour at most.
+- **A rule that sets itself off**, directly or through another rule, is left out after a few rounds. "Run now" has the same hourly limit as a rule.
+- **Going back to 1.0** keeps the rules made with 1.1 but leaves them switched off with nothing to run; 1.1 finds them again as they were.
 - **No rule runs beside itself**, and only one rule at a time switches a server on or off. Rules can call each other three deep and never in a circle.
 - **Nothing is sent twice.** If the panel is interrupted in the middle of a step, the step is not repeated and the history says so.
 - **When the queue of the panel is busy**, everything comes later: warnings before a restart say the time that is really left.
@@ -160,7 +175,7 @@ If you switched the extension off before, the panel does not tell it that it is 
 
     byp dev
 
-Tests: `tests/units.php` for times and checks, `tests/keys.mjs` for words, `tests/rules.php` for every route and whole runs on a real panel and node, with a
+Tests: `tests/units.php` for times and checks, `tests/more.php` for conditions, branches and what 1.1 added, `tests/web.php` for the web step, `tests/keys.mjs` for words, `tests/rules.php` for every route and whole runs on a real panel and node, with a
 server that only pretends to be the game.
 
 ## Made by Zrzur

@@ -4,10 +4,12 @@ import { Ellipsis } from 'lucide-react';
 import { useState } from 'react';
 import { useApi, type All, type Rule } from './api';
 import { statusOf, useHelp, useNote } from './History';
+import { Outline } from './Outline';
 import { Sentence } from './Sentence';
 import { Trying } from './Trying';
+import { every } from './tree';
 import { Box, Dot, Wrong } from './ui';
-import { ago, apart, here, planned, useWords } from './words';
+import { ago, apart, here, list, planned, useWords } from './words';
 
 interface Open {
     onEdit: (rule: Rule) => void;
@@ -47,6 +49,7 @@ function Row({ rule, all, onEdit, onCopy, onHistory }: { rule: Rule; all: All } 
         },
     });
     const remove = useMutation({ mutationFn: () => api.remove(`/rules/${rule.id}`), onSuccess: () => (setAsking(null), void again()) });
+    const skip = useMutation({ mutationFn: (leave: boolean) => (leave ? api.post(`/rules/${rule.id}/skip`) : api.remove(`/rules/${rule.id}/skip`)), onError: (error) => toast.error(problem(error)), onSettled: again });
     const last = rule.last;
     const full = all.rules.length >= all.limits.rules;
     return (
@@ -67,7 +70,12 @@ function Row({ rule, all, onEdit, onCopy, onHistory }: { rule: Rule; all: All } 
                         {t(`rest.${rule.note}`, { name: apart(rule.by), count: all.limits.often })}
                     </p>
                 )}
-                {rule.steps.some((step) => (all.limits.withheld as string[]).includes(step.type)) || (rule.when.type === 'console' && all.limits.withheld.includes('console')) ? (
+                {rule.on && rule.left_out && rule.left_out.length > 0 && (
+                    <p className='autom-quiet autom-left'>
+                        {t('skip.left', { when: list(rule.left_out.map((at) => planned(at, locale, rule.when.type === 'time' ? rule.when.at.zone : here())), locale) })}
+                    </p>
+                )}
+                {every(rule.steps).some((step) => (all.limits.withheld as string[]).includes(step.type)) || (rule.when.type === 'console' && all.limits.withheld.includes('console')) ? (
                     <p className='autom-quiet'>{t(rule.when.type === 'console' && all.limits.withheld.includes('console') ? 'withheld.rule' : 'withheld.steps')}</p>
                 ) : null}
                 <p className='autom-quiet autom-row-times'>
@@ -106,6 +114,8 @@ function Row({ rule, all, onEdit, onCopy, onHistory }: { rule: Rule; all: All } 
                 >
                     {manages && <DropdownMenu.Item onClick={() => onEdit(rule)}>{t('edit')}</DropdownMenu.Item>}
                     {manages && <DropdownMenu.Item onClick={() => setAsking('try')}>{t('try.name')}</DropdownMenu.Item>}
+                    {manages && rule.on && rule.when.type === 'time' && <DropdownMenu.Item onClick={() => skip.mutate(true)}>{t('skip.once')}</DropdownMenu.Item>}
+                    {manages && rule.on && !!rule.left_out?.length && <DropdownMenu.Item onClick={() => skip.mutate(false)}>{t('skip.back')}</DropdownMenu.Item>}
                     <DropdownMenu.Item onClick={() => onHistory(rule)}>{t('history.name')}</DropdownMenu.Item>
                     {manages && (
                         <DropdownMenu.Item disabled={full} onClick={() => onCopy(rule)}>
@@ -120,7 +130,7 @@ function Row({ rule, all, onEdit, onCopy, onHistory }: { rule: Rule; all: All } 
                 </DropdownMenu>
             </div>
             <Box open={asking === 'run'} onClose={() => setAsking(null)} title={t('run.title', { name: apart(rule.name) })} description={t('run.about')}>
-                <Sentence rule={{ ...rule, only: {} }} rules={all.rules} />
+                <Outline rule={{ ...rule, only: {} }} rules={all.rules} />
                 <Wrong error={run.error} />
                 <div className='autom-ends'>
                     <Button isSecondary color='grey' onClick={() => setAsking(null)}>

@@ -1,8 +1,9 @@
 import type { Draft, Rule } from './api';
+import { Outline } from './Outline';
 import { usePhrases } from './phrases';
 import { first, useWords } from './words';
 
-/** The whole rule as one sentence. */
+/** The whole rule as one sentence. With two ways through it a sentence cannot say which step belongs where, so it is a list then. */
 export function Sentence({ rule, rules }: { rule: Pick<Draft, 'when' | 'only' | 'steps'> & Partial<Pick<Rule, 'by' | 'mine'>>; rules?: Rule[] }) {
     const { t, locale } = useWords();
     const say = usePhrases(rules);
@@ -10,6 +11,7 @@ export function Sentence({ rule, rules }: { rule: Pick<Draft, 'when' | 'only' | 
     const limit = say.limit(rule.only);
     const comma = t('comma');
     const space = locale.startsWith('zh') ? '' : ' ';
+    if (rule.steps.some((step) => step.type === 'branch')) return <Outline rule={rule} rules={rules} />;
     return (
         <p className='autom-sentence'>
             {rule.when.type === 'time' ? (

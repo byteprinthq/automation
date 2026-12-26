@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # run.sh <panel> [part ...]: every test of Automation on a test panel with the extension installed (byteprint-all, byteprint-live1 ...).
-# Takes away only what it made. Parts: units web zone words plans waits silent folders zrzur big rules bot.
+# Takes away only what it made. Parts: units web more zone words plans waits silent folders zrzur big rules bot.
 # All of them can take longer than one turn of 20 minutes: give the parts in two calls then. Never point it at a panel people use.
 set -u; cd "$(dirname "$0")"; export MSYS_NO_PATHCONV=1
 panel=${1:?which panel, e.g. byteprint-all}; shift; box=$panel-panel-1
-parts=${*:-units web zone words plans waits silent folders zrzur big rules bot}
+parts=${*:-units web more zone words plans waits silent folders zrzur big rules bot}
 dir=/tmp/automation-run$$-$RANDOM
 bad=0
 say() { echo "$*"; }
@@ -31,7 +31,7 @@ told() { # <part> <code> <output>
 }
 for part in $parts; do
     case $part in
-        units | web | zone | plans | waits | silent | folders | zrzur | big) out=$(inside 600 "tests/$part.php"); told $part $? "$out" ;;
+        units | web | more | zone | plans | waits | silent | folders | zrzur | big) out=$(inside 600 "tests/$part.php"); told $part $? "$out" ;;
         words)
             if command -v node >/dev/null; then out=$(cd .. && node tests/keys.mjs 2>&1); code=$?
                 [ "$code" = 0 ] && say "words: every one of the page and the PHP exists" || { say "words: WRONG"; echo "$out" | tail -n 8; bad=1; }

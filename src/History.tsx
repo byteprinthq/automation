@@ -1,6 +1,7 @@
 import { bytesToString, Button, Card, toast, useServerPermission } from '@pterodactyl/sdk';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronLeft } from 'lucide-react';
+import { Checks } from './conditions';
 import { useApi, type All, type Log, type Rule, type Run } from './api';
 import { Sentence } from './Sentence';
 import { Dot, Pending, type Tone } from './ui';
@@ -92,7 +93,8 @@ function One({ run, open }: { run: Run; open: boolean }) {
     const runs = useServerPermission('ext.automation.run');
     const cancel = useMutation({ mutationFn: () => api.post(`/runs/${run.id}/cancel`), onError: (error) => toast.error(problem(error)), onSettled: () => queries.invalidateQueries({ queryKey: api.key('runs', run.rule) }) });
     const { why } = run;
-    const reason = t(`why.${why.type}`, { when: why.at ? planned(why.at, locale, here()) : '', line: apart(why.line ?? ''), value: why.type === 'empty' ? span((why.value ?? 0) * 60, locale) : percent(why.value ?? 0, locale), name: apart(why.type === 'hand' ? run.by : (why.name ?? '')) });
+    const value = why.type === 'empty' || why.type === 'offline' ? span((why.value ?? 0) * 60, locale) : why.type === 'players' ? String(why.value ?? 0) : percent(why.value ?? 0, locale);
+    const reason = t(`why.${why.type}`, { when: why.at ? planned(why.at, locale, here()) : '', line: apart(why.line ?? ''), value, name: apart(why.type === 'hand' ? run.by : (why.name ?? '')) });
     const took = run.finished ? (new Date(run.finished).getTime() - new Date(run.started).getTime()) / 1000 : 0;
     const head = (
         <span className='autom-run-head'>
@@ -109,13 +111,17 @@ function One({ run, open }: { run: Run; open: boolean }) {
         <span className='autom-quiet autom-run-why'>
             {reason}
             {run.note && <span className={run.status === 'failed' ? 'autom-wrong' : undefined}> {note(run)}</span>}
+            {why.by && <span> {t('history.by', { name: apart(why.by) })}</span>}
         </span>
     );
+    // Which condition held it back, and what it saw then.
+    const asked = run.status === 'skipped' && why.checks && <Checks checks={why.checks} />;
     if (run.log.length === 0)
         return (
             <li className='autom-run'>
                 {head}
                 {said}
+                {asked}
             </li>
         );
     return (
@@ -130,7 +136,7 @@ function One({ run, open }: { run: Run; open: boolean }) {
                 </summary>
                 <ol className='autom-steps-done'>
                     {run.log.map((step, place) => (
-                        <Done key={place} step={step} until={place === run.step ? run.until : null} />
+                        <Done key={place} step={step} until={(step.at ?? place) === run.step ? run.until : null} />
                     ))}
                 </ol>
             </details>
@@ -150,7 +156,7 @@ function Done({ step, until }: { step: Log; until: string | null }) {
         step.text && step.type !== 'mail' && step.type !== 'restart' ? apart(step.text) : '',
         step.host ? apart(step.host) : '',
         step.name ? apart(step.name) : '',
-        step.seconds ? span(step.seconds, locale) : '',
+        step.seconds ? (step.type === 'await' ? t('history.at_most', { span: span(step.seconds, locale) }) : span(step.seconds, locale)) : '',
         step.type === 'files' && step.count !== undefined ? t('try.files', { count: step.count, size: apart(bytesToString(step.bytes ?? 0)) }) : '',
         step.type === 'backup' && step.bytes ? apart(bytesToString(step.bytes)) : '',
         step.more ? t('files.more', { count: step.more }) : '',
@@ -165,6 +171,9 @@ function Done({ step, until }: { step: Log; until: string | null }) {
                     {step.to !== undefined && step.to - step.from > 0 && <span className='autom-quiet autom-took'>{lasted(step.to - step.from, locale)}</span>}
                 </p>
                 {about.length > 0 && <p className='autom-quiet'>{about.join(', ')}</p>}
+                {step.took && <p className='autom-quiet'>{t(`branch.took_${step.took}`)}</p>}
+                {step.waited && <p className='autom-quiet'>{t('history.waited', { who: t(`who.${step.waited}`) })}</p>}
+                {step.checks && <Checks checks={step.checks} />}
                 {step.note && <p className={step.status === 'failed' ? 'autom-wrong' : 'autom-quiet'}>{t(`notes.${step.note}`, { code: step.code ?? '' }) + (step.status === 'failed' ? help(step.note) : '')}</p>}
                 {step.status === 'running' && until && <p className='autom-quiet'>{t('history.until', { time: exactly(until, locale) })}</p>}
             </div>

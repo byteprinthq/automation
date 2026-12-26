@@ -27,7 +27,7 @@ final class RulesController
             'limits' => Limits::shown($server),
             'bot' => Bots::present(),
             'rights' => array_values(array_filter(['control.console', 'control.start', 'control.stop', 'control.restart', 'backup.create', 'backup.delete', 'backup.read', 'file.read', 'file.delete', 'websocket.connect', 'schedule.read'], fn (string $right): bool => $request->user()->can($right, $server))),
-            'knows' => ['chat' => Listen::knows($server), 'players' => Ping::knows($server), 'memory' => $server->memory > 0, 'disk' => $server->disk > 0, 'cpu' => $server->cpu > 0],
+            'knows' => ['chat' => Listen::knows($server), 'players' => Count::knows($server), 'memory' => $server->memory > 0, 'disk' => $server->disk > 0, 'cpu' => $server->cpu > 0],
             'missed_lines' => $gap?->gt(now()->subDay()) ? $gap->toAtomString() : null,
         ]);
     }
@@ -62,8 +62,8 @@ final class RulesController
         $on = $request->boolean('on');
         if ($on) {
             // Whoever switches it on is the one it acts for from now on.
-            $this->allowed($request, $server, $found->starts, $found->steps);
-            $found->fill(['user_id' => $request->user()->id, 'user_name' => $request->user()->username, 'note' => null, 'memory' => []]);
+            $this->allowed($request, $server, $found->starts, $found->only, $found->steps);
+            $found->fill(['user_id' => $request->user()->id, 'user_name' => $request->user()->username, 'note' => null, 'memory' => self::kept($found)]);
         }
         $found->on = $on;
         $found->plan();
@@ -77,7 +77,7 @@ final class RulesController
     {
         $this->may($request, $server, 'manage');
         $found = $this->find($server, $rule);
-        $callers = Rule::query()->where('server_id', $server->id)->get()->filter(fn (Rule $other): bool => array_any($other->steps, fn (array $step): bool => $step['type'] === 'rule' && $step['rule'] === $found->id));
+        $callers = Rule::query()->where('server_id', $server->id)->get()->filter(fn (Rule $other): bool => array_any(Shape::every($other->steps), fn (array $step): bool => $step['type'] === 'rule' && $step['rule'] === $found->id));
         throw_if($callers->isNotEmpty(), new Refused('used', 409, ['name' => $callers->pluck('name')->join(', ')]));
         $found->delete();
         Activity::event('server:automation.delete')->subject($server)->property('name', $found->name)->log();
@@ -92,6 +92,8 @@ final class RulesController
         $this->ready($server);
         $missing = array_values(array_filter(Shape::rights($found->steps), fn (string $right): bool => ! $request->user()->can($right, $server)));
         throw_if($missing !== [], new Refused('rights', 403, ['right' => $missing[0] ?? '']));
+        // A program that hears of what happened and presses "Run now" for it would otherwise go round for ever.
+        throw_if(Run::query()->where('rule_id', $found->id)->where('status', '!=', 'skipped')->where('started_at', '>', now()->subHour())->count() >= Limits::often(), new Refused('often_hand', 429, ['count' => Limits::often()]));
         $run = Begin::now($found, $server, $request->user(), ['type' => 'hand'], 'h:'.now()->getTimestampMs().':'.$request->user()->id);
         throw_if($run === null, new Refused('running', 409));
         Activity::event('server:automation.run')->subject($server)->property('name', $found->name)->log();
@@ -122,6 +124,49 @@ final class RulesController
         }
 
         return new JsonResponse(status: 202);
+    }
+
+    /** Leaves out the next run of a rule with a time. The time moves on, so that 1.0.3 would keep to it as well. */
+    public function skip(Request $request, Server $server, int $rule): JsonResponse
+    {
+        $this->may($request, $server, 'manage');
+
+        return Begin::locked("skip:$server->id", function () use ($request, $server, $rule): JsonResponse {
+            $found = $this->find($server, $rule);
+            $this->allowed($request, $server, $found->starts, $found->only, $found->steps);
+            throw_unless($found->on && $found->kind === 'time' && $found->next_at !== null, new Refused('no_next', 409));
+            $left = $found->leftOut();
+            throw_if(count($left) >= 5, new Refused('many_left', 409));
+            $at = $found->next_at->getTimestamp();
+            $found->memory = ['skipped' => [...$left, $at]] + $found->memory;
+            $found->next_at = $found->following($found->next_at);
+            $found->save();
+            Begin::skipped($found, ['type' => 'time', 'at' => date(DATE_ATOM, $at), 'by' => $request->user()->username], "k:$at", 'left_out');
+            Activity::event('server:automation.skip')->subject($server)->property('name', $found->name)->log();
+
+            return new JsonResponse($found->shown(false));
+        });
+    }
+
+    /** The soonest of those that were left out runs after all; the others stay left out. */
+    public function unskip(Request $request, Server $server, int $rule): JsonResponse
+    {
+        $this->may($request, $server, 'manage');
+
+        return Begin::locked("skip:$server->id", function () use ($request, $server, $rule): JsonResponse {
+            $found = $this->find($server, $rule);
+            $this->allowed($request, $server, $found->starts, $found->only, $found->steps);
+            $left = $found->leftOut();
+            throw_unless($found->on && $left !== [], new Refused('no_next', 409));
+            $at = array_shift($left);
+            $found->memory = ['skipped' => $left] + $found->memory;
+            $found->next_at = (new \DateTimeImmutable)->setTimestamp($at);
+            $found->save();
+            Run::query()->where('rule_id', $found->id)->where('mark', "k:$at")->delete();
+            Activity::event('server:automation.unskip')->subject($server)->property('name', $found->name)->log();
+
+            return new JsonResponse($found->shown(false));
+        });
     }
 
     /** The next five times. */
@@ -157,6 +202,10 @@ final class RulesController
             $this->planned($server, $rule, $kept);
         }
         Shape::chain($server, $kept?->id, $rule['steps']);
+        // What a condition sees is said, so only to whoever may see it.
+        foreach (Cond::rights($rule['only']['check'] ?? []) as $right) {
+            throw_unless($request->user()->can($right, $server), new Refused('rights', 403, ['right' => $right]));
+        }
 
         return new JsonResponse(Trial::of($server, $request->user(), $asked ? $kept->user() : $request->user(), $rule, $kept));
     }
@@ -166,7 +215,7 @@ final class RulesController
     {
         $this->may($request, $server, 'view');
 
-        return new JsonResponse(['players' => Cache::remember("automation:players:$server->id", 20, fn (): array => [Ping::count($server)])[0]]);
+        return new JsonResponse(['players' => Cache::remember("automation:players:$server->id:{$request->user()->id}", 20, fn (): array => [Count::players($server, $request->user())])[0]]);
     }
 
     /** Rules as a file: other rules are named by their place in it. */
@@ -178,7 +227,7 @@ final class RulesController
         Activity::event('server:automation.export')->subject($server)->property('count', $rules->count())->log();
 
         return new JsonResponse(['format' => 'byteprint-automation', 'version' => 1, 'rules' => $rules->map(fn (Rule $rule): array => ['name' => $rule->name, 'when' => $rule->starts, 'only' => (object) $rule->only,
-            'steps' => array_map(fn (array $step): array => $step['type'] === 'rule' ? ['rule' => $places[$step['rule']] ?? 0] + $step : $step, $rule->steps)])]);
+            'steps' => Shape::each($rule->steps, fn (array $step): array => $step['type'] === 'rule' ? ['rule' => $places[$step['rule']] ?? 0] + $step : $step)])]);
     }
 
     /** From a file, or from the panel's schedules. All or none; and all of them switched off, so that a person looks first. */
@@ -196,7 +245,7 @@ final class RulesController
                 foreach ($in as $place => $one) {
                     try {
                         $one = $this->shape(is_array($one) ? $one : []);
-                        $this->allowed($request, $server, $one['starts'], $one['steps']);
+                        $this->allowed($request, $server, $one['starts'], $one['only'], $one['steps']);
                         $this->planned($server, $one, null);
                     } catch (Refused $problem) {
                         throw new Refused($problem->getMessage(), $problem->status, $problem->about + ['rule' => $place]);
@@ -206,14 +255,14 @@ final class RulesController
                     $made[$place + 1] = $rule;
                 }
                 foreach ($made as $place => $rule) {
-                    if (array_any($rule->steps, fn (array $step): bool => $step['type'] === 'rule')) {
-                        $rule->steps = array_map(function (array $step) use ($made, $place): array {
+                    if (array_any(Shape::every($rule->steps), fn (array $step): bool => $step['type'] === 'rule')) {
+                        $rule->steps = Shape::each($rule->steps, function (array $step) use ($made, $place): array {
                             if ($step['type'] === 'rule') {
                                 $step['rule'] = ($made[$step['rule']] ?? throw new Refused('rule', 422, ['rule' => $place - 1]))->id;
                             }
 
                             return $step;
-                        }, $rule->steps);
+                        });
                         $rule->save();
                         $links[] = $rule;
                     }
@@ -242,12 +291,14 @@ final class RulesController
     {
         $new = ! $rule->exists;
         $in = $this->read($request);
-        $this->allowed($request, $server, $in['starts'], $in['steps']);
+        $this->allowed($request, $server, $in['starts'], $in['only'], $in['steps']);
         $this->planned($server, $in, $new ? null : $rule);
         Begin::locked("save:$server->id", function () use ($request, $server, $rule, $in, $new): void {
             throw_if($new && Rule::query()->where('server_id', $server->id)->count() >= Limits::rulesFor($server), new Refused('full', 409, ['count' => Limits::rulesFor($server)]));
             Shape::chain($server, $rule->id, $in['steps']);
-            $rule->fill($in + ['kind' => $in['starts']['type'], 'on' => $request->boolean('on', true), 'user_id' => $request->user()->id, 'user_name' => $request->user()->username, 'note' => null, 'memory' => []]);
+            // Another name or step does not bring back a run that was left out; another time does.
+            $kept = ! $new && $rule->kind === 'time' && $rule->starts == $in['starts'] ? self::kept($rule) : [];
+            $rule->fill($in + ['kind' => $in['starts']['type'], 'on' => $request->boolean('on', true), 'user_id' => $request->user()->id, 'user_name' => $request->user()->username, 'note' => null, 'memory' => $kept]);
             $rule->plan();
             $rule->save();
         });
@@ -271,10 +322,18 @@ final class RulesController
         return ['name' => $name, 'starts' => Shape::starts((array) ($in['when'] ?? [])), 'only' => Shape::only((array) ($in['only'] ?? [])), 'steps' => Shape::steps((array) ($in['steps'] ?? []))];
     }
 
-    /** Nobody lets a rule do what they may not do themselves. @param array<string, mixed> $starts @param list<array<string, mixed>> $steps */
-    private function allowed(Request $request, Server $server, array $starts, array $steps): void
+    /** What a rule remembers when it begins anew: only the runs that were left out. @return array<string, mixed> */
+    private static function kept(Rule $rule): array
     {
-        foreach ([...Shape::rights($steps), ...Shape::sees($starts)] as $right) {
+        $left = $rule->leftOut();
+
+        return $left === [] ? [] : ['skipped' => $left];
+    }
+
+    /** Nobody lets a rule do what they may not do themselves. @param array<string, mixed> $starts @param array<string, mixed> $only @param list<array<string, mixed>> $steps */
+    private function allowed(Request $request, Server $server, array $starts, array $only, array $steps): void
+    {
+        foreach ([...Shape::rights($steps), ...Shape::sees($starts), ...Cond::rights($only['check'] ?? [])] as $right) {
             throw_unless($request->user()->can($right, $server), new Refused('rights', 403, ['right' => $right]));
         }
     }
@@ -284,9 +343,11 @@ final class RulesController
     {
         $withheld = Limits::withheld($server);
         throw_if($in['starts']['type'] === 'console' && in_array('console', $withheld, true) && $kept?->kind !== 'console', new Refused('plan_console', 403));
-        $had = array_column($kept?->steps ?? [], 'type');
+        $had = array_column(Shape::every($kept?->steps ?? []), 'type');
         foreach ($in['steps'] as $place => $step) {
-            throw_if(in_array($step['type'], $withheld, true) && ! in_array($step['type'], $had, true), new Refused('plan_action', 403, ['step' => $place]));
+            foreach (Shape::every([$step]) as $one) {
+                throw_if(in_array($one['type'], $withheld, true) && ! in_array($one['type'], $had, true), new Refused('plan_action', 403, ['step' => $place]));
+            }
         }
     }
 

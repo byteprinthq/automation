@@ -65,7 +65,7 @@ final class Listen implements ShouldQueue
             return;
         }
         try {
-            $rules = Rule::query()->where('on', true)->where('kind', 'console')->whereIn('server_id', $this->servers)->get()->groupBy('server_id');
+            $rules = Rule::query()->live(['console'])->whereIn('server_id', $this->servers)->get()->groupBy('server_id');
             $servers = Server::query()->with(['node', 'egg'])->whereIn('id', $rules->keys())->whereNull('status')->get()
                 ->filter(fn (Server $server): bool => Allowed::open($server) && ! in_array('console', Limits::withheld($server), true));
             foreach (Node::lines($servers) as $id => $lines) {

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0
+
+- A rule can go two ways: "If … otherwise", with steps on both sides
+- A step "Wait until …" holds the rule until something is true, for at most as long as you say
+- "Only if" takes up to eight conditions, all of them or at least one: server on or off, players, hours, days, CPU, memory, disk, running time, a recent backup
+- New ways to start: enough players are online, the server has been off for a while, it was installed or reinstalled
+- The next run of a timed rule can be left out, and taken back
+- A rule is shown as a list: when, only if, then
+- "Test it" says whether the rule would run now, what each condition sees and which side it would take
+- The history says what the conditions saw, why a step waited and why a run was left out
+- A rule waits while a backup, a schedule of the panel or one of our other extensions is busy with the server
+- A rule that keeps setting itself off is left out, and "Run now" has the same hourly limit as the rules themselves
+- Rules of 1.0 go on as they were. Back on 1.0, rules made with 1.1 are kept and switched off
+
 ## 1.0.4
 
 - Security: the step that calls a web address now always connects to the address it checked, and refuses when another one answered. Please update

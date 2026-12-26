@@ -13,6 +13,7 @@ use Pterodactyl\Events\Extensions\ExtensionRemoved;
 use Pterodactyl\Events\Server\OperationCompleted;
 use Pterodactyl\Extensions\ExtensionProvider;
 use Pterodactyl\Models\Backup;
+use Pterodactyl\Models\Server;
 use Pterodactyl\Services\Extensions\ExtensionSettingDefinition as Setting;
 use Pterodactyl\Services\Extensions\ExtensionSettingsDefinition;
 
@@ -65,6 +66,17 @@ final class AutomationProvider extends ExtensionProvider
 
     private static function operation(OperationCompleted $event): void
     {
+        if (in_array($event->operation, ['install', 'reinstall'], true)) {
+            $server = Server::query()->where('uuid', $event->serverUuid)->first();
+            if ($event->successful && $server !== null) {
+                foreach (Rule::query()->where('server_id', $server->id)->live(['installed'])->get() as $rule) {
+                    // The moment of this install: a second word about it begins nothing twice.
+                    Begin::rule($rule, ['type' => 'installed'], 'i:'.($server->installed_at?->getTimestamp() ?? time()));
+                }
+            }
+
+            return;
+        }
         if ($event->operation !== 'backup') {
             return;
         }
@@ -72,7 +84,7 @@ final class AutomationProvider extends ExtensionProvider
         if ($backup === null) {
             return;
         }
-        foreach (Rule::query()->where('server_id', $backup->server_id)->where('on', true)->where('kind', 'backup')->get() as $rule) {
+        foreach (Rule::query()->where('server_id', $backup->server_id)->live(['backup'])->get() as $rule) {
             // A backup the rule made itself is not news to it.
             $own = Run::query()->where('rule_id', $rule->id)->where('status', 'running')->get()->contains(fn (Run $run): bool => ($run->data['backup'] ?? null) === $backup->uuid);
             if ($rule->starts['result'] === ($event->successful ? 'done' : 'failed') && ! $own) {

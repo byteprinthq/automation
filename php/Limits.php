@@ -72,13 +72,13 @@ final class Limits
 
     public static function allows(string $action): bool
     {
-        return in_array($action, ['wait', 'rule'], true) || in_array($action, self::actions(), true);
+        return in_array($action, ['wait', 'rule', 'branch', 'await', 'if', 'jump'], true) || in_array($action, self::actions(), true);
     }
 
     /** @return array<string, mixed> */
     public static function shown(Server $server): array
     {
-        return ['rules' => self::rulesFor($server), 'planned' => (int) Allowed::limit($server, 'rules', 0) > 0, 'withheld' => self::withheld($server), 'shortest' => self::shortest(), 'often' => self::often(), 'days' => self::days(), 'console' => self::console(), 'actions' => [...self::actions(), 'wait', 'rule']];
+        return ['rules' => self::rulesFor($server), 'planned' => (int) Allowed::limit($server, 'rules', 0) > 0, 'withheld' => self::withheld($server), 'shortest' => self::shortest(), 'often' => self::often(), 'days' => self::days(), 'console' => self::console(), 'actions' => [...self::actions(), 'wait', 'rule', 'await', 'branch']];
     }
 
     /** A damaged number is the usual one. */

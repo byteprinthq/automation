@@ -1,12 +1,13 @@
 import { Input, Select, Switch } from '@pterodactyl/sdk';
 import { useQuery } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useApi, type All, type At, type Measure, type When } from './api';
 import { Field, Picks, Plain, Risk, Wrong } from './ui';
 import { exactly, here, span, useWords, weekday, zones, apart } from './words';
 
 type Group = 'time' | 'crash' | 'server' | 'load' | 'console' | 'empty' | 'backup' | 'hand';
-const groupOf = (type: When['type']): Group => (type === 'on' || type === 'off' ? 'server' : type === 'cpu' || type === 'memory' || type === 'disk' ? 'load' : type);
+const groupOf = (type: When['type']): Group =>
+    type === 'on' || type === 'off' || type === 'offline' || type === 'installed' ? 'server' : type === 'cpu' || type === 'memory' || type === 'disk' ? 'load' : type === 'players' ? 'empty' : type;
 
 const whole = (text: string, least: number, most: number) => Math.min(most, Math.max(least, Math.trunc(Number(text)) || least));
 
@@ -14,7 +15,7 @@ export function WhenForm({ all, when, onChange }: { all: All; when: When; onChan
     const { t, locale } = useWords();
     const { limits, rights, knows } = all;
     const api = useApi();
-    const players = useQuery({ queryKey: api.key('players'), queryFn: () => api.get<{ players: number | null }>('/players'), enabled: when.type === 'empty' && knows.players, staleTime: 20_000 });
+    const players = useQuery({ queryKey: api.key('players'), queryFn: () => api.get<{ players: number | null }>('/players'), enabled: (when.type === 'empty' || when.type === 'players') && knows.players, staleTime: 20_000 });
     const group = groupOf(when.type);
     const starts: Record<Group, () => When> = {
         time: () => ({ type: 'time', at: { kind: 'daily', times: ['04:00'], zone: here() } }),
@@ -41,8 +42,13 @@ export function WhenForm({ all, when, onChange }: { all: All; when: When; onChan
                 {group === 'crash' && <p className='autom-quiet'>{t('hints.crash')}</p>}
                 {group === 'server' && (
                     <>
-                        <Picks one label={t('pick.server')} picked={[when.type]} options={(['on', 'off'] as const).map((value) => ({ value, label: t(`pick.${value}`) }))} onPick={(type) => onChange({ type: type as 'on' })} />
-                        <p className='autom-quiet'>{t('hints.server')}</p>
+                        <Picks one label={t('pick.server')} picked={[when.type]} options={(['on', 'off', 'offline', 'installed'] as const).map((value) => ({ value, label: t(`pick.${value}`) }))} onPick={(type) => onChange(type === 'offline' ? { type, minutes: 30 } : { type: type as 'on' })} />
+                        {when.type === 'offline' && (
+                            <div className='autom-fields'>
+                                <Field label={t('fields.for')}>{(id) => <Select id={id} value={when.minutes} options={[...new Set([5, 10, 30, 60, 120, 360, 720, 1440, when.minutes])].sort((a, b) => a - b).map((value) => ({ value, label: span(value * 60, locale) }))} onChange={(minutes) => onChange({ ...when, minutes: Number(minutes) })} />}</Field>
+                            </div>
+                        )}
+                        <p className='autom-quiet'>{t(when.type === 'offline' ? 'hints.offline' : when.type === 'installed' ? 'hints.installed' : 'hints.server')}</p>
                     </>
                 )}
                 {(when.type === 'cpu' || when.type === 'memory' || when.type === 'disk') && (
@@ -65,6 +71,17 @@ export function WhenForm({ all, when, onChange }: { all: All; when: When; onChan
                     <Field wide label={t('fields.contains')} help={t('hints.console')}>
                         {(id, about) => <Input id={id} aria-describedby={about} maxLength={120} value={when.text} onChange={(event) => onChange({ ...when, text: event.target.value })} />}
                     </Field>
+                )}
+                {group === 'empty' && <Picks one label={t('pick.empty')} picked={[when.type]} options={(['empty', 'players'] as const).map((value) => ({ value, label: t(`pick.players_${value}`) }))} onPick={(type) => type !== when.type && onChange(type === 'players' ? { type, at_least: 1 } : { type: 'empty', minutes: 30 })} />}
+                {when.type === 'players' && (
+                    <>
+                        <div className='autom-fields'>
+                            <Field label={t('cond.count')}>{(id) => <Input id={id} type='number' inputMode='numeric' min={1} max={500} defaultValue={when.at_least} onChange={(event) => onChange({ type: 'players', at_least: whole(event.target.value, 1, 500) })} />}</Field>
+                        </div>
+                        <p className='autom-quiet' aria-live='polite'>
+                            {!players.data ? t('hints.players_many') : players.data.players === null ? t('hints.empty_silent') : t('hints.empty_now', { count: players.data.players })}
+                        </p>
+                    </>
                 )}
                 {when.type === 'empty' && (
                     <>
@@ -132,7 +149,7 @@ function Time({ at, shortest, onChange }: { at: At; shortest: number; onChange: 
                             <Input type='time' aria-label={t('fields.time', { number: place + 1 })} value={time} onChange={(event) => onChange({ ...at, times: at.times.map((one, other) => (other === place ? event.target.value.slice(0, 5) : one)) })} />
                             {at.times.length > 1 && (
                                 <Plain label={t('fields.time_away', { number: place + 1 })} onClick={() => onChange({ ...at, times: at.times.filter((_, other) => other !== place) })}>
-                                    <X aria-hidden />
+                                    <Trash2 aria-hidden />
                                 </Plain>
                             )}
                         </span>

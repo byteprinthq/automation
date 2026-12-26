@@ -44,13 +44,22 @@ final class Begin
             return null;
         }
         $limit = $rule->only['limit'] ?? null;
+        $chain = Loops::behind($server->id, $rule->kind, $rule->starts['minutes'] ?? 0);
+        if ($chain !== []) {
+            $why['chain'] = $chain;
+        }
+        $checks = [];
         $note = match (true) {
+            Loops::round($chain, $rule->id) => 'loop',
             ! Allowed::open($server) => 'plan',
             $rule->kind === 'console' && in_array('console', Limits::withheld($server), true) => 'not_in_plan',
             $server->isSuspended() => 'suspended',
             $server->status !== null || $server->transfer !== null => 'busy',
-            default => self::against($rule->only, $server, $rule),
+            default => self::against($rule->only, $server, $rule, $checks),
         };
+        if ($checks !== []) {
+            $why['checks'] = $checks;
+        }
         if ($note !== null) {
             $first = self::skipped($rule, $why, $mark, $note);
             if ($note === 'limit' && $limit['tell'] && $first) {
@@ -83,10 +92,13 @@ final class Begin
     public static function now(Rule $rule, Server $server, User $user, array $why, string $mark, int $depth = 0): ?Run
     {
         // Two rules must not switch the same server at the same time, and a rule not run beside itself.
+        // By hand the right to run is asked again while it goes on, by itself the right to change rules. A rule that runs a rule passes its own on.
+        $why['as'] ??= $why['type'] === 'hand' ? 'run' : 'manage';
+
         return self::locked("begin:$server->id", function () use ($rule, $server, $user, $why, $mark, $depth): ?Run {
             $power = Shape::powers($rule->steps);
             $others = Run::query()->where('server_id', $server->id)->where('status', 'running')->get();
-            $steps = array_map(fn (array $step): array => isset($why['heard']) && str_contains(($step['text'] ?? '').($step['body'] ?? ''), '{line}') ? $step + ['heard' => $why['heard']] : $step, $rule->steps);
+            $steps = array_map(fn (array $step): array => isset($why['heard']) && str_contains(($step['text'] ?? '').($step['body'] ?? ''), '{line}') ? $step + ['heard' => $why['heard']] : $step, Shape::flat($rule->steps));
             $note = match (true) {
                 $others->contains('rule_id', $rule->id) => 'still',
                 // The rule that called this one waits for nothing any more, unless it switches the server itself.
@@ -139,11 +151,11 @@ final class Begin
     /** The person may still change rules here and do everything this rule does. */
     public static function may(User $user, Server $server, Rule $rule): bool
     {
-        return array_all(['ext.automation.manage', ...Shape::rights($rule->steps), ...Shape::sees($rule->starts)], fn (string $right): bool => $user->can($right, $server));
+        return array_all(['ext.automation.manage', ...Shape::rights($rule->steps), ...Shape::sees($rule->starts), ...Cond::rights($rule->only['check'] ?? [])], fn (string $right): bool => $user->can($right, $server));
     }
 
     /** Which condition is not met. @param array<string, mixed> $only */
-    public static function against(array $only, Server $server, ?Rule $rule): ?string
+    public static function against(array $only, Server $server, ?Rule $rule, array &$checks = []): ?string
     {
         if (isset($only['zone']) && ! self::hour($only, self::$moment ?? now()->toImmutable())) {
             return 'hours';
@@ -162,6 +174,23 @@ final class Begin
             }
             if ($on !== ($only['state'] === 'on')) {
                 return $on ? 'on' : 'off';
+            }
+        }
+
+        if (isset($only['check'])) {
+            $now = null;
+            if (Cond::needsNode($only['check'])) {
+                try {
+                    $now = self::$states !== null ? (self::$states[$server->uuid] ?? null) : Node::details($server);
+                } catch (\Throwable) {
+                    $now = null;
+                }
+            }
+            $judged = Cond::judge($only['check'], $only['match'], $server, $rule?->user(), $now, self::$moment ?? now()->toImmutable());
+            $checks = $judged['checks'];
+            if ($judged['good'] !== true) {
+                // A node that did not answer is named; otherwise something else could not be known.
+                return $judged['good'] === false ? 'conditions' : ($now === null && Cond::needsNode($only['check']) ? 'node' : 'unsettled');
             }
         }
 
@@ -196,8 +225,9 @@ final class Begin
     public static function skipped(Rule $rule, array $why, string $mark, string $note): bool
     {
         $last = Run::query()->where('rule_id', $rule->id)->latest('id')->first();
-        if ($last?->status === 'skipped' && $last->note === $note && $last->mark !== $mark && $last->finished_at?->gt(now()->subHour())) {
-            $last->update(['data' => ['times' => ($last->data['times'] ?? 1) + 1], 'finished_at' => now()]);
+        // What a person left out is one entry each, so that one of them can be taken back.
+        if ($note !== 'left_out' && $last?->status === 'skipped' && $last->note === $note && $last->mark !== $mark && $last->finished_at?->gt(now()->subHour())) {
+            $last->update(['data' => ['times' => ($last->data['times'] ?? 1) + 1], 'why' => array_diff_key($why, ['heard' => 0]), 'finished_at' => now()]);
 
             return false;
         }

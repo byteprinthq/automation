@@ -167,7 +167,12 @@ $is('signs are only signs', [true, false, true, false], [Old::matches('a+b?.txt'
 $is('a quote in a name', '{"content":"My \"best\" server","list":["x",{"a":"1"}],"number":5,"empty":{}}', Web::json('{"content":"{server}","list":["x",{"a":"{rule}"}],"number":5,"empty":{}}', ['server' => 'My "best" server', 'rule' => '1']));
 $is('a name with braces is not filled in again', 'x {rule}', Web::fill('x {server}', ['server' => '{rule}', 'rule' => 'no']));
 $is('private addresses', array_fill(0, 9, false), array_map(Outside::isPublic(...), ['127.0.0.1', '10.0.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', '::ffff:127.0.0.1', 'fd00::1', '64:ff9b::7f00:1']));
-$is('a public address', true, Outside::isPublic('1.1.1.1'));
+$clock = fn (array $at, string $from): array => array_map(fn (DateTimeImmutable $one): string => $one->format('d H:i'), Times::several($at + ['zone' => 'Europe/Vienna'], new DateTimeImmutable($from), 2));
+$is('named in a cron line, the hour that comes twice counts once', ['31 00:30', '01 01:30'], $clock(['kind' => 'cron', 'cron' => '30 2 * * *'], '2027-10-30 12:00 UTC'));
+$is('every half hour counts both', ['31 00:30', '31 01:00'], $clock(['kind' => 'cron', 'cron' => '*/30 * * * *'], '2027-10-31 00:10 UTC'));
+$is('the hour that is missing in spring', ['28 01:30', '29 00:30'], $clock(['kind' => 'cron', 'cron' => '30 2 * * *'], '2027-03-27 12:00 UTC'));
+$is('rare ways to say a private address', array_fill(0, 7, false), array_map(Outside::isPublic(...), ['::7f00:1', '64:ff9b:1::a00:1', 'fec0::1', 'ff02::1', '224.0.0.1', '2002:a00:1::1', '2001:db8::1']));
+$is('public addresses', [true, true], [Outside::isPublic('1.1.1.1'), Outside::isPublic('2606:4700:4700::1111')]);
 $is('players', [3, null, null], [Ping::online("\0\x05".'{"players":{"online":3}}'), Ping::online('nonsense'), Ping::online('{"players":{"online":"3"}}')]);
 
 // The panel's schedules

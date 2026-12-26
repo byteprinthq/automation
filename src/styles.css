@@ -721,3 +721,85 @@
         transition: none !important;
     }
 }
+
+/* A branch and the conditions */
+.autom-conds,
+.autom-side {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+}
+.autom-cond-list,
+.autom-checks {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.autom-cond {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.625rem;
+}
+.autom-cond-head {
+    display: flex;
+    align-items: center;
+}
+.autom-cond-head h4 {
+    flex: 1;
+    min-width: 0;
+    color: var(--foreground);
+    font-weight: 600;
+}
+.autom-cond-head .autom-plain {
+    margin-inline-end: -0.5rem;
+}
+/* The sides of a branch stand in from their "if". */
+.autom-side {
+    padding-inline-start: 0.875rem;
+    border-inline-start: 2px solid var(--border);
+}
+.autom-checks li {
+    display: flex;
+    align-items: baseline;
+    gap: 0.625rem;
+    min-width: 0;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+.autom-verdict {
+    color: var(--foreground);
+    font-weight: 600;
+}
+
+/* The rule as a list */
+.autom-outline {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    color: var(--foreground);
+    overflow-wrap: anywhere;
+}
+.autom-outline dt {
+    color: var(--autom-quiet, var(--foreground));
+}
+.autom-outline-steps {
+    list-style: decimal;
+    padding-inline-start: 1.25rem;
+}
+.autom-outline-steps .autom-outline-steps {
+    padding-inline-start: 1.5rem;
+    margin-block: 0.25rem;
+}
+@media (max-width: 640px) {
+    .autom-outline {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.125rem;
+    }
+    .autom-outline dd {
+        margin-block-end: 0.5rem;
+    }
+}

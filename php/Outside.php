@@ -78,6 +78,14 @@ final class Outside
             if ($inner !== null) {
                 return self::isPublic((string) inet_ntop($inner));
             }
+            // Only 2000::/3 is given out on the internet. Outside it lie ::a.b.c.d, 64:ff9b:1:: (a network's own way to its IPv4), fec0:: and groups.
+            if ((ord($raw[0]) & 0xE0) !== 0x20) {
+                return false;
+            }
+        }
+        // 224.0.0.0/4 are groups, not computers.
+        if ($raw !== false && strlen($raw) === 4 && ord($raw[0]) >= 224) {
+            return false;
         }
         // 100.64.0.0/10 belongs to providers and private meshes; PHP counts it as public.
         if (str_starts_with($address, '100.') && ($second = (int) explode('.', $address)[1]) >= 64 && $second < 128) {

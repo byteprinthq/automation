@@ -29,7 +29,13 @@ final class Times
             return self::step($here, 3600, $at['minute'] * 60);
         }
         if ($at['kind'] === 'cron') {
-            return self::utc(DateTimeImmutable::createFromInterface((new CronExpression($at['cron']))->getNextRunDate($here, 0, false, $at['zone'])));
+            $next = DateTimeImmutable::createFromInterface((new CronExpression($at['cron']))->getNextRunDate($here, 0, false, $at['zone']));
+            // When the clocks go back, half past two comes twice. Who named an hour means one of them; "every half hour" means both.
+            if (preg_match('/^[\d,]+\s+[\d,]+\s/', $at['cron']) === 1 && $next->setTimestamp($next->getTimestamp() - 3600)->format('Y-m-d H:i') === $next->format('Y-m-d H:i')) {
+                return self::next($at, $next);
+            }
+
+            return self::utc($next);
         }
         $times = $at['kind'] === 'hours' ? array_map(fn (int $hour): string => sprintf('%02d:%02d', $hour, $at['minute']), range(0, 23, $at['every'])) : $at['times'];
         sort($times);

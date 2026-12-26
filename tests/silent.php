@@ -53,6 +53,8 @@ try {
     $plain = $rule($healthy, [], 5);
     $asks = $rule($healthy, ['state' => 'off'], 4);
     $watches = $rule($mute, [], 0, 'crash');
+    // What 1.1 added asks the node, too: a list of conditions.
+    $listed = $rule($mute, ['match' => 'any', 'check' => [['type' => 'cpu', 'is' => 'over', 'percent' => 1], ['type' => 'state', 'is' => 'off']]], 60);
 
     $queued = class_exists(Ticking::class);
     $planner = 0.0;
@@ -89,6 +91,7 @@ try {
     is('the healthy rule that asks runs after one question to each node', true, $second !== null && $second < 9);
     is('one silent node with ten rules costs one question', true, $tick < 9);
     is('its rules say why', array_fill(0, 10, 'node'), array_map(fn (Rule $one): ?string => Run::query()->where('rule_id', $one->id)->value('note'), $lost));
+    is('a list of conditions waits for no silent node either', 'node', Run::query()->where('rule_id', $listed->id)->value('note'));
     is('their time moved on', 0, Rule::query()->whereIn('id', array_column($lost, 'id'))->where('next_at', '<=', now())->count());
     $rows = Run::query()->count();
     Clock::tick();
